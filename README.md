@@ -1,4 +1,4 @@
-# 🎓 Student Cover Page Maker & PDF Generator
+# 🎓 Student Toolkit — Cover Page Maker & PDF Generator
 
 [![Next.js](https://img.shields.io/badge/Next.js-14.2-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
@@ -6,9 +6,9 @@
 [![Supabase](https://img.shields.io/badge/Supabase-Database%20%26%20Storage-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
 [![Puppeteer](https://img.shields.io/badge/Puppeteer--Core-Chromium_PDF-green?style=for-the-badge&logo=puppeteer)](https://pptr.dev/)
 [![NextAuth.js](https://img.shields.io/badge/NextAuth.js-OAuth_Security-purple?style=for-the-badge)](https://next-auth.js.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/akashdebbarma06/student-toolkit/blob/main/LICENSE)
 
-**Student Cover Page Maker** is an institutional-grade, registrar-compliant academic cover sheet generator. Built with **Next.js 14 App Router**, **Supabase**, and **Puppeteer Chromium**, it enables students and researchers to create, live-preview, and export vector-grade academic assignment cover pages in seconds.
+**Student Toolkit** (`student-toolkit`) is a student productivity suite starting with an institutional-grade, registrar-compliant academic cover sheet generator. Built with **Next.js 14 App Router**, **Supabase**, and **Puppeteer Chromium**, it enables students and researchers to create, live-preview, and export vector-grade academic assignment cover pages in seconds.
 
 ---
 
@@ -44,7 +44,7 @@
 
 ## 🗄️ Database Schema & Security (Supabase)
 
-The database schema is defined in [`supabase/setup_complete.sql`](supabase/setup_complete.sql) and enforces strict **Row Level Security (RLS)**:
+The database schema is defined in [`supabase/setup_complete.sql`](https://github.com/akashdebbarma06/student-toolkit/blob/main/supabase/setup_complete.sql) and enforces strict **Row Level Security (RLS)**:
 
 - `users`: Core immutable identity table storing unique 10-character identifiers (`unique_user_id`), email, and OAuth provider mappings.
 - `user_profiles`: Editable profile containing full name, phone number, institution, course details, and dynamic `extra_fields` (JSONB) for semester, section, roll number, and department.
@@ -64,8 +64,8 @@ The database schema is defined in [`supabase/setup_complete.sql`](supabase/setup
 
 ### 2. Clone the Repository
 ```bash
-git clone https://github.com/akashdebbarma06/cover-page-generator.git
-cd cover-page-generator
+git clone https://github.com/akashdebbarma06/student-toolkit.git
+cd student-toolkit
 ```
 
 ### 3. Install Dependencies
@@ -99,7 +99,7 @@ SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
 
 ### 5. Initialize Database & Seed Templates
 Run the single setup SQL script in your Supabase SQL Editor (**Dashboard > SQL Editor > New Query**):
-1. Execute [`supabase/setup_complete.sql`](supabase/setup_complete.sql) to create tables, indexes, RLS policies, storage buckets, and seed default templates.
+1. Execute [`supabase/setup_complete.sql`](https://github.com/akashdebbarma06/student-toolkit/blob/main/supabase/setup_complete.sql) to create tables, indexes, RLS policies, storage buckets, and seed default templates.
 2. *(Optional)* Seed institutional crests and test logos:
    ```bash
    node scripts/seed-institutional-logos.mjs
@@ -117,7 +117,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ## 📁 Project Directory Structure
 
 ```text
-cover-page-generator/
+student-toolkit/
 ├── public/                 # Static assets, branding, and icons
 ├── scripts/                # Database seeding utilities
 │   ├── seed-institutional-logos.mjs
@@ -176,4 +176,4 @@ This application is ready for zero-configuration deployment to [Vercel](https://
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](https://github.com/akashdebbarma06/student-toolkit/blob/main/LICENSE).
