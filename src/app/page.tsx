@@ -1,8 +1,13 @@
 import React from "react";
 import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth/options";
 import { AppLogo } from "@/components/brand/app-logo";
+import { UserAvatar } from "@/components/layout/user-avatar";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { ArrowRight, FileText, BookOpen, Calculator } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Student Toolkit — Free Tools for Students",
@@ -10,7 +15,10 @@ export const metadata = {
     "Free tools for students. Create, preview, and download clean academic cover pages without signing in.",
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  const session = await getServerSession(authOptions);
+  const user = session?.user;
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
       {/* Header */}
@@ -36,19 +44,42 @@ export default function HomePage() {
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
-            <Link
-              href="/auth/signin"
-              className="text-sm font-medium text-slate-600 hover:text-slate-900 px-2 py-1"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/create"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
-            >
-              <span>Create Cover Page</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href="/profile"
+                  className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 hover:text-slate-900"
+                >
+                  <UserAvatar name={user.name || user.email} image={user.image} size="sm" />
+                  <span className="hidden sm:inline max-w-[140px] truncate">
+                    {user.name || "Account"}
+                  </span>
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
+                >
+                  <span>Dashboard</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/auth/signin"
+                  className="text-sm font-medium text-slate-600 hover:text-slate-900 px-2 py-1"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/create"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
+                >
+                  <span>Create Cover Page</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>

@@ -3,11 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
-import { LogOut, LogIn, Menu, User } from "lucide-react";
+import { UserAvatar } from "@/components/layout/user-avatar";
+import { LogOut, LogIn, Menu } from "lucide-react";
 
 interface HeaderProps {
   uniqueUserId?: string;
   userName?: string;
+  userImage?: string;
   isAuthenticated?: boolean;
   onOpenMobileMenu?: () => void;
 }
@@ -15,6 +17,7 @@ interface HeaderProps {
 export function Header({
   uniqueUserId,
   userName,
+  userImage,
   isAuthenticated = false,
   onOpenMobileMenu,
 }: HeaderProps) {
@@ -22,6 +25,7 @@ export function Header({
 
   const signedIn = status === "authenticated" || isAuthenticated;
   const currentUserName = session?.user?.name || userName || "Account";
+  const currentUserImage = session?.user?.image || userImage;
   const currentUniqueId = session?.user?.uniqueUserId || uniqueUserId;
 
   return (
@@ -54,18 +58,7 @@ export function Header({
             )}
 
             <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 font-semibold text-xs overflow-hidden shrink-0">
-                {session?.user?.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={session.user.image}
-                    alt={currentUserName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User className="w-4 h-4 text-indigo-600" />
-                )}
-              </div>
+              <UserAvatar name={currentUserName} image={currentUserImage} size="sm" />
               <span className="hidden sm:inline text-sm font-medium text-slate-800 max-w-[160px] truncate">
                 {currentUserName}
               </span>

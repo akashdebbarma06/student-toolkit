@@ -62,7 +62,13 @@ export default function PrivacyPolicyPage() {
             <h2 className="text-lg font-bold text-slate-900">5. Contact</h2>
             <p>
               Questions about privacy? Email{" "}
-              <span className="font-mono text-sm">[AKASH FILLS EMAIL]</span> or visit{" "}
+              <a
+                href="mailto:akashdebbarma.developer@gmail.com"
+                className="text-indigo-600 font-semibold hover:underline"
+              >
+                akashdebbarma.developer@gmail.com
+              </a>{" "}
+              or visit{" "}
               <Link href="/contact" className="text-indigo-600 font-semibold hover:underline">
                 Contact
               </Link>

@@ -51,7 +51,14 @@ export default function SupportPage() {
               <Link href="/contact" className="text-indigo-600 font-semibold hover:underline">
                 Contact page
               </Link>{" "}
-              or email <span className="font-mono text-xs">[AKASH FILLS EMAIL]</span>.
+              or email{" "}
+              <a
+                href="mailto:akashdebbarma.developer@gmail.com"
+                className="text-indigo-600 font-semibold hover:underline"
+              >
+                akashdebbarma.developer@gmail.com
+              </a>
+              .
             </p>
           </div>
         </div>

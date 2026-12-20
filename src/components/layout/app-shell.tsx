@@ -7,6 +7,7 @@ import { Header } from "./header";
 interface AppShellProps {
   uniqueUserId?: string;
   userName?: string;
+  userImage?: string;
   isAuthenticated?: boolean;
   children: React.ReactNode;
 }
@@ -14,6 +15,7 @@ interface AppShellProps {
 export function AppShell({
   uniqueUserId,
   userName,
+  userImage,
   isAuthenticated = false,
   children,
 }: AppShellProps) {
@@ -25,6 +27,8 @@ export function AppShell({
       <div className="hidden lg:block shrink-0">
         <div className="sticky top-0 h-screen overflow-y-auto">
           <Sidebar
+            userName={userName}
+            userImage={userImage}
             uniqueUserId={uniqueUserId}
             isAuthenticated={isAuthenticated}
           />
@@ -40,6 +44,8 @@ export function AppShell({
           />
           <div className="relative z-10 w-64 max-w-[80vw] bg-white h-full overflow-y-auto shadow-xl">
             <Sidebar
+              userName={userName}
+              userImage={userImage}
               uniqueUserId={uniqueUserId}
               isAuthenticated={isAuthenticated}
               showCloseButton
@@ -55,6 +61,7 @@ export function AppShell({
         <Header
           uniqueUserId={uniqueUserId}
           userName={userName}
+          userImage={userImage}
           isAuthenticated={isAuthenticated}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />

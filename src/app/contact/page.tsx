@@ -23,9 +23,12 @@ export default function ContactPage() {
 
           <div className="academic-card p-6 space-y-3">
             <h2 className="text-base font-bold text-slate-900">Email</h2>
-            <p className="text-sm text-slate-700 font-mono bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 inline-block">
-              [AKASH FILLS EMAIL]
-            </p>
+            <a
+              href="mailto:akashdebbarma.developer@gmail.com"
+              className="text-sm text-indigo-600 font-semibold hover:underline font-mono bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 inline-block break-all"
+            >
+              akashdebbarma.developer@gmail.com
+            </a>
           </div>
 
           <div className="academic-card p-6 space-y-2">

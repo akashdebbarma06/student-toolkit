@@ -12,12 +12,14 @@ export default async function AppLayout({
 
   const uniqueUserId = session?.user?.uniqueUserId;
   const userName = session?.user?.name || undefined;
+  const userImage = session?.user?.image || undefined;
   const isAuthenticated = Boolean(session?.user);
 
   return (
     <AppShell
       uniqueUserId={uniqueUserId}
       userName={userName}
+      userImage={userImage}
       isAuthenticated={isAuthenticated}
     >
       {children}
