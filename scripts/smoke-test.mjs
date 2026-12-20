@@ -34,9 +34,11 @@ async function runUnitChecks() {
         paths: { "@/*": ["src/*"] },
       },
       files: [
+        path.join(root, "src/lib/rate-limit.ts"),
         path.join(root, "src/lib/templates/defaults.ts"),
         path.join(root, "src/lib/templates/render-html.ts"),
         path.join(root, "src/lib/templates/slugs.ts"),
+        path.join(root, "src/lib/templates/system-logos.ts"),
         path.join(root, "src/lib/types/cover-page.ts"),
         path.join(root, "src/lib/validations/profile.ts"),
       ],
@@ -80,6 +82,21 @@ async function runUnitChecks() {
   const { calculateProfileCompletion } = require(
     path.join(outDir, "lib", "validations", "profile.js")
   );
+  const { InMemoryRateLimiter } = require(
+    path.join(outDir, "lib", "rate-limit.js")
+  );
+
+  // 0. Rate limiter unit check (10/min)
+  const limiter = new InMemoryRateLimiter(10, 60_000);
+  const t0 = 1_700_000_000_000;
+  for (let i = 0; i < 10; i++) {
+    assert.equal(limiter.check("10.0.0.1", t0 + i).allowed, true);
+  }
+  const blocked = limiter.check("10.0.0.1", t0 + 500);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+  assert.equal(limiter.check("10.0.0.2", t0 + 500).allowed, true);
+  pass("InMemoryRateLimiter allows 10 requests/min per IP and blocks the 11th");
 
   // 1. All 3 templates switch cleanly
   assert.equal(DEFAULT_TEMPLATES.length, 3);
@@ -205,12 +222,19 @@ async function runHttpChecks() {
     }
     pass("Protected routes (/dashboard, /profile, /settings) redirect unauthenticated requests");
 
-    // Guest stateless PDF render
+    // Guest stateless PDF render with built-in data:image/svg+xml;utf8 logo
+    const sampleSvgLogo =
+      "data:image/svg+xml;utf8," +
+      encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
     const pdfRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.10",
+      },
       body: JSON.stringify({
         templateId: "academic-minimal",
+        logoUrl: sampleSvgLogo,
         formData: {
           fullName: "Priya Sharma",
           institutionName: "National Institute of Technology",
@@ -226,6 +250,114 @@ async function runHttpChecks() {
     const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
     assert.ok(pdfBytes.subarray(0, 5).toString() === "%PDF-", "Response is not a valid PDF");
     pass(`Guest POST /api/pdf/render returned valid PDF (${pdfBytes.length} bytes)`);
+
+    // Reject external http/https logo URLs
+    const extLogoRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.11",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        logoUrl: "https://evil.example.com/logo.png",
+        formData: { assignmentTitle: "Test" },
+      }),
+    });
+    assert.equal(extLogoRes.status, 400, "Expected 400 for external https logoUrl");
+
+    const metaLogoRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.11",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        logoUrl: "http://169.254.169.254/latest/meta-data",
+        formData: { assignmentTitle: "Test" },
+      }),
+    });
+    assert.equal(metaLogoRes.status, 400, "Expected 400 for internal http logoUrl");
+    pass("POST /api/pdf/render rejects external/non-Supabase http/https logo URLs");
+
+    // Reject oversized data:image logo (>500KB) and oversized field length (>500 chars)
+    const bigBase64Logo =
+      "data:image/png;base64," + Buffer.alloc(510 * 1024, 65).toString("base64");
+    const bigLogoRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.12",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        logoUrl: bigBase64Logo,
+        formData: { assignmentTitle: "Test" },
+      }),
+    });
+    assert.equal(bigLogoRes.status, 413, "Expected 413 for >500KB data:image logo");
+
+    const longFieldRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.12",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        formData: { assignmentTitle: "A".repeat(600) },
+      }),
+    });
+    assert.equal(longFieldRes.status, 400, "Expected 400 for >500 char field");
+
+    const hugeBodyRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.12",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        formData: { assignmentTitle: "Test" },
+        extra: "X".repeat(850 * 1024),
+      }),
+    });
+    assert.equal(hugeBodyRes.status, 413, "Expected 413 for >800KB request body");
+    pass("POST /api/pdf/render rejects >500KB logo, >500-char fields, and >800KB body");
+
+    // Rate limit enforcement: 11th request from same IP returns friendly 429
+    for (let i = 0; i < 10; i++) {
+      const r = await fetch(`http://localhost:${port}/api/pdf/render`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.77",
+        },
+        body: JSON.stringify({
+          templateId: "academic-minimal",
+          logoUrl: "https://blocked.example.com/a.png",
+          formData: { assignmentTitle: "Test" },
+        }),
+      });
+      assert.notEqual(r.status, 429, `Request ${i + 1} should not be rate-limited`);
+    }
+    const limitedRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "198.51.100.77",
+      },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        formData: { assignmentTitle: "Test" },
+      }),
+    });
+    assert.equal(limitedRes.status, 429, "Expected 429 on 11th request within 1 minute");
+    const limitedJson = await limitedRes.json();
+    assert.ok(limitedJson.error.includes("Too many PDF requests"));
+    assert.ok(Number(limitedRes.headers.get("retry-after")) >= 1);
+    pass("POST /api/pdf/render enforces 10 req/min/IP rate limit with friendly 429");
   } finally {
     server.kill("SIGKILL");
   }
