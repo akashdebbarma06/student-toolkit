@@ -130,6 +130,32 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('logos', 'logos', false), ('cover-pages', 'cover-pages', false)
 ON CONFLICT (id) DO NOTHING;
 
+-- Storage RLS: Logos bucket
+DROP POLICY IF EXISTS "Allow authenticated read on logos" ON storage.objects;
+CREATE POLICY "Allow authenticated read on logos"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (bucket_id = 'logos');
+
+DROP POLICY IF EXISTS "Allow authenticated upload on logos" ON storage.objects;
+CREATE POLICY "Allow authenticated upload on logos"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'logos');
+
+-- Storage RLS: Cover-pages bucket
+DROP POLICY IF EXISTS "Allow authenticated access to own PDFs" ON storage.objects;
+CREATE POLICY "Allow authenticated access to own PDFs"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (bucket_id = 'cover-pages');
+
+DROP POLICY IF EXISTS "Allow service/authenticated upload to cover-pages" ON storage.objects;
+CREATE POLICY "Allow service/authenticated upload to cover-pages"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'cover-pages');
+
 -- 11. Seed Institutional Templates
 INSERT INTO templates (id, name, preview_image_url, field_schema, html_template)
 VALUES 

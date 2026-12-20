@@ -44,7 +44,7 @@
 
 ## 🗄️ Database Schema & Security (Supabase)
 
-The database schema is defined in [`supabase/migrations/20250101000000_init_schema.sql`](file:///c:/Users/Akash%20debbarma/Programming/Projects/cover%20page%20maker/supabase/migrations/20250101000000_init_schema.sql) and enforces strict **Row Level Security (RLS)**:
+The database schema is defined in [`supabase/setup_complete.sql`](supabase/setup_complete.sql) and enforces strict **Row Level Security (RLS)**:
 
 - `users`: Core immutable identity table storing unique 10-character identifiers (`unique_user_id`), email, and OAuth provider mappings.
 - `user_profiles`: Editable profile containing full name, phone number, institution, course details, and dynamic `extra_fields` (JSONB) for semester, section, roll number, and department.
@@ -98,10 +98,9 @@ SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
 ```
 
 ### 5. Initialize Database & Seed Templates
-Run the SQL migration in your Supabase SQL editor:
-1. Execute [`supabase/migrations/20250101000000_init_schema.sql`](file:///c:/Users/Akash%20debbarma/Programming/Projects/cover%20page%20maker/supabase/migrations/20250101000000_init_schema.sql) to create tables and RLS policies.
-2. Execute [`supabase/seed.sql`](file:///c:/Users/Akash%20debbarma/Programming/Projects/cover%20page%20maker/supabase/seed.sql) to seed default templates.
-3. *(Optional)* Seed institutional crests and test logos:
+Run the single setup SQL script in your Supabase SQL Editor (**Dashboard > SQL Editor > New Query**):
+1. Execute [`supabase/setup_complete.sql`](supabase/setup_complete.sql) to create tables, indexes, RLS policies, storage buckets, and seed default templates.
+2. *(Optional)* Seed institutional crests and test logos:
    ```bash
    node scripts/seed-institutional-logos.mjs
    ```
@@ -120,16 +119,14 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ```text
 cover-page-generator/
 ├── public/                 # Static assets, branding, and icons
-├── scripts/                # Database seeding & PDF pipeline testing utilities
+├── scripts/                # Database seeding utilities
 │   ├── seed-institutional-logos.mjs
-│   ├── seed-logos.mjs
-│   ├── test-pdf.mjs
-│   └── test-pipeline.mjs
+│   └── seed-logos.mjs
 ├── src/
 │   ├── actions/            # Next.js Server Actions (Profile, PDF, Logos)
 │   ├── app/                # App Router (Pages, Layouts & API Routes)
 │   │   ├── (app)/          # Authenticated routes (create, dashboard, profile, preview)
-│   │   ├── api/            # API endpoints (auth, pdf/generate, pdf/download, health)
+│   │   ├── api/            # API endpoints (auth, pdf/generate, pdf/download)
 │   │   ├── auth/signin/    # Authentication portal
 │   │   └── page.tsx        # High-conversion landing page
 │   ├── components/         # Modular React components
@@ -147,7 +144,7 @@ cover-page-generator/
 │   │   ├── types/          # Domain data types
 │   │   └── validations/    # Zod schemas for user profile & cover sheet
 │   └── middleware.ts       # Route guard middleware
-├── supabase/               # SQL migrations and seed definitions
+├── supabase/               # Complete SQL setup & template seed script (setup_complete.sql)
 ├── .env.example            # Environment configuration template
 ├── tailwind.config.ts      # Tailwind CSS theme configuration
 └── tsconfig.json           # TypeScript configuration
@@ -163,8 +160,6 @@ cover-page-generator/
 | `npm run build` | Compiles optimized production bundle |
 | `npm run start` | Boots production server |
 | `npm run lint` | Runs Next.js ESLint verification |
-| `node scripts/test-pdf.mjs` | Runs headless Chromium PDF test to verify local graphics engine |
-| `node scripts/test-pipeline.mjs` | Validates end-to-end HTML compile and PDF generation pipeline |
 
 ---
 

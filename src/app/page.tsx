@@ -622,11 +622,6 @@ export default async function HomePage() {
                     LaTeX vs Vector PDF
                   </Link>
                 </li>
-                <li>
-                  <Link href="/api/health/supabase" className="hover:text-white transition-colors">
-                    System Health Check
-                  </Link>
-                </li>
               </ul>
             </div>
 
