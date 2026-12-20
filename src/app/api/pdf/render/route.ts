@@ -11,6 +11,8 @@ import { resolveTemplateId } from "@/lib/templates/slugs";
 import { InMemoryRateLimiter, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MAX_LOGO_BYTES = 500 * 1024; // 500 KB decoded limit
 const MAX_BODY_BYTES = 800 * 1024; // 800 KB total JSON request cap
@@ -322,7 +324,20 @@ export async function POST(req: Request) {
       },
     });
   } catch (err) {
-    console.error("Stateless PDF render error:", err);
+    const errorInfo =
+      err instanceof Error
+        ? {
+            name: err.name,
+            message: err.message,
+            stack: err.stack?.slice(0, 600),
+          }
+        : { message: String(err) };
+    console.error("Stateless PDF render error:", {
+      ...errorInfo,
+      platform: process.platform,
+      node: process.versions.node,
+      vercel: Boolean(process.env.VERCEL),
+    });
     return NextResponse.json(
       { error: "Could not compile PDF right now. Please try Direct Print or retry." },
       { status: 500 }

@@ -21,6 +21,7 @@ import {
   type MarginThickness,
 } from "@/lib/templates/render-html";
 import { resolveTemplateSlug } from "@/lib/templates/slugs";
+import { renderHtmlToPdfBlobInBrowser } from "@/lib/pdf/client-pdf";
 
 interface ActiveCoverDraft {
   templateId: string;
@@ -131,8 +132,16 @@ export default function DocumentPreviewPage() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    const rawTitle = draft.formData.assignmentTitle || draft.templateName || "cover-page";
+    const safeName =
+      rawTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 60) || "cover-page";
+
     try {
-      // Signed-in users attempt cloud archive first; fallback cleanly to direct stateless PDF render
+      // Signed-in users attempt cloud archive first; fallback cleanly to direct PDF render
       if (isAuthenticated) {
         const genRes = await fetch("/api/pdf/generate", {
           method: "POST",
@@ -163,33 +172,54 @@ export default function DocumentPreviewPage() {
         }
       }
 
-      // Guest mode (or cloud fallback): direct PDF stream without Supabase Storage
-      const renderRes = await fetch("/api/pdf/render", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          templateId: draft.templateId,
-          formData: draft.formData,
-          logoUrl: draft.logoUrl,
-          marginOptions,
-        }),
-      });
+      // Guest mode (or cloud fallback): try stateless server PDF render first
+      let shouldUseBrowserFallback = false;
+      try {
+        const renderRes = await fetch("/api/pdf/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            templateId: draft.templateId,
+            formData: draft.formData,
+            logoUrl: draft.logoUrl,
+            marginOptions,
+          }),
+        });
 
-      if (!renderRes.ok) {
-        const errPayload = await renderRes.json().catch(() => ({}));
-        throw new Error(errPayload.error || "Could not generate PDF.");
+        if (renderRes.ok) {
+          const blob = await renderRes.blob();
+          triggerBlobDownload(blob, `${safeName}.pdf`);
+          setSuccessMessage("PDF compiled and downloaded to your device.");
+          return;
+        }
+
+        if (renderRes.status >= 500) {
+          shouldUseBrowserFallback = true;
+        } else {
+          const errPayload = await renderRes.json().catch(() => ({}));
+          throw new Error(errPayload.error || "Could not generate PDF.");
+        }
+      } catch (serverErr) {
+        // Network error or 5xx from serverless Chromium -> fall back to browser PDF generation
+        if (
+          shouldUseBrowserFallback ||
+          (serverErr instanceof TypeError)
+        ) {
+          shouldUseBrowserFallback = true;
+        } else {
+          throw serverErr;
+        }
       }
 
-      const blob = await renderRes.blob();
-      const rawTitle = draft.formData.assignmentTitle || draft.templateName || "cover-page";
-      const safeName =
-        rawTitle
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]+/g, "-")
-          .replace(/^-|-$/g, "")
-          .slice(0, 60) || "cover-page";
-      triggerBlobDownload(blob, `${safeName}.pdf`);
-      setSuccessMessage("PDF compiled and downloaded to your device.");
+      if (shouldUseBrowserFallback) {
+        const htmlToRender = activeHtml || draft.html;
+        const browserBlob = await renderHtmlToPdfBlobInBrowser({
+          html: htmlToRender,
+          format: isLetter ? "Letter" : "A4",
+        });
+        triggerBlobDownload(browserBlob, `${safeName}.pdf`);
+        setSuccessMessage("PDF generated in your browser and downloaded.");
+      }
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Could not generate PDF.");
     } finally {
