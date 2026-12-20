@@ -1,3 +1,5 @@
+import { escapeHtml } from "@/lib/templates/render-html";
+
 export interface FacultyMember {
   id: string;
   name: string;
@@ -9,6 +11,7 @@ export interface StudentDetails {
   fullName: string;
   institutionName: string;
   studentId: string;
+  rollNo?: string;
   enrollmentId?: string;
   registrationNo?: string;
   department?: string;
@@ -72,15 +75,23 @@ export const COMMON_FACULTY_DESIGNATIONS = [
 ] as const;
 
 /**
- * Initializes a structured UnifiedCoverPageData object from incoming flat key-value pairs
- * (from profile merge, reused cover page, or database template schema).
+ * Computes the current academic year string (e.g. "2026-2027").
+ */
+export function getCurrentAcademicYear(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = date.getMonth(); // 0 = Jan, 6 = July
+  const startYear = month >= 6 ? year : year - 1;
+  return `${startYear}-${startYear + 1}`;
+}
+
+/**
+ * Initializes a structured UnifiedCoverPageData object from incoming flat key-value pairs.
  */
 export function initialValuesToUnifiedData(
   initial: Record<string, string>
 ): UnifiedCoverPageData {
   const today = new Date().toISOString().split("T")[0];
 
-  // Faculty extraction
   const facultyList: FacultyMember[] = [];
   const primaryFacultyName = initial.facultyName || "";
   if (primaryFacultyName || initial.facultyDesignation || initial.facultyDepartment) {
@@ -108,7 +119,6 @@ export function initialValuesToUnifiedData(
     });
   }
 
-  // Submission type detection
   let subType = initial.submissionType || "Assignment";
   const lowerSub = subType.toLowerCase();
   if (lowerSub.includes("lab") || lowerSub.includes("practical") || initial.experimentNo) {
@@ -127,11 +137,12 @@ export function initialValuesToUnifiedData(
     studentDetails: {
       fullName: initial.fullName || initial.studentName || "",
       institutionName: initial.institutionName || initial.institution || "",
-      studentId: initial.studentId || initial.rollNo || "",
+      studentId: initial.studentId || "",
+      rollNo: initial.rollNo || "",
       enrollmentId: initial.enrollmentId || initial.enrollmentNo || "",
       registrationNo: initial.registrationNo || "",
       department: initial.department || initial.departmentCode || initial.branch || "",
-      classSemester: initial.classSemester || initial.semester || initial.academicYear || "",
+      classSemester: initial.classSemester || initial.semester || "",
     },
     courseDetails: {
       courseName: initial.courseName || initial.subject || "",
@@ -140,7 +151,7 @@ export function initialValuesToUnifiedData(
     facultyDetails: facultyList,
     submissionDetails: {
       submissionType: subType,
-      session: initial.session || initial.semester || initial.academicYear || "2024–2025",
+      session: initial.session || initial.academicYear || getCurrentAcademicYear(),
       submissionDate: initial.submissionDate || today,
     },
     additionalDetails: {
@@ -161,21 +172,20 @@ export function initialValuesToUnifiedData(
 }
 
 /**
- * Transforms unified structured data into a rich flat map compatible with all template placeholders.
- * Generates both direct variable tokens and responsive multi-faculty HTML snippets.
+ * Transforms unified structured data into flat key-value pairs for template rendering.
+ * Keeps studentId, rollNo, classSemester, and session distinct.
  */
 export function unifiedDataToFlatValues(
   data: UnifiedCoverPageData
 ): Record<string, string> {
   const flat: Record<string, string> = {};
 
-  // Student Details
   flat.fullName = data.studentDetails.fullName;
   flat.studentName = data.studentDetails.fullName;
   flat.institutionName = data.studentDetails.institutionName;
   flat.institution = data.studentDetails.institutionName;
   flat.studentId = data.studentDetails.studentId;
-  flat.rollNo = data.studentDetails.studentId;
+  flat.rollNo = data.studentDetails.rollNo || "";
   flat.id = data.studentDetails.studentId;
   flat.enrollmentId = data.studentDetails.enrollmentId || "";
   flat.enrollmentNo = data.studentDetails.enrollmentId || "";
@@ -186,18 +196,15 @@ export function unifiedDataToFlatValues(
   flat.classSemester = data.studentDetails.classSemester;
   flat.semester = data.studentDetails.classSemester;
 
-  // Course Details
   flat.courseName = data.courseDetails.courseName;
   flat.subject = data.courseDetails.courseName;
   flat.courseCode = data.courseDetails.courseCode || "";
   flat.subjectCode = data.courseDetails.courseCode || "";
 
-  // Submission Details
   flat.submissionType = data.submissionDetails.submissionType;
   flat.session = data.submissionDetails.session || "";
   flat.submissionDate = data.submissionDetails.submissionDate;
 
-  // Additional / Conditional Details
   const title =
     data.additionalDetails.assignmentTitle ||
     data.additionalDetails.paperName ||
@@ -212,7 +219,6 @@ export function unifiedDataToFlatValues(
   flat.benchNo = data.additionalDetails.benchNo || "";
   flat.batchGroup = data.additionalDetails.batchGroup || "";
 
-  // Faculty Details mapping
   if (data.facultyDetails.length > 0) {
     const f1 = data.facultyDetails[0];
     flat.facultyName = f1.name;
@@ -235,18 +241,20 @@ export function unifiedDataToFlatValues(
     flat.secondFacultyDepartment = "";
   }
 
-  // Generate responsive multi-faculty roster markup for advanced templates
   flat.facultyHtml = data.facultyDetails
     .filter((f) => f.name.trim().length > 0)
-    .map(
-      (f, idx) => `
-      <div class="faculty-item" style="margin-top:${idx === 0 ? "0" : "10px"};">
-        <div class="val" style="font-size:12pt;font-weight:bold;">${f.name}</div>
-        <div class="val" style="font-size:10pt;color:#444;">${f.designation || ""}${
-        f.department ? ` &bull; ${f.department}` : ""
-      }</div>
-      </div>`
-    )
+    .map((f, idx) => {
+      const safeName = escapeHtml(f.name.trim());
+      const parts = [f.designation?.trim(), f.department?.trim()]
+        .filter(Boolean)
+        .map((p) => escapeHtml(p!));
+      const metaLine = parts.join(" &bull; ");
+      return `
+      <div class="faculty-item" style="margin-top:${idx === 0 ? "0" : "8px"};">
+        <div class="val" style="font-size:11pt;font-weight:bold;">${safeName}</div>
+        ${metaLine ? `<div class="val" style="font-size:9.5pt;color:#475569;">${metaLine}</div>` : ""}
+      </div>`;
+    })
     .join("");
 
   return flat;
@@ -258,14 +266,13 @@ export interface ValidationResult {
 }
 
 /**
- * Validates required fields according to academic formatting standards.
+ * Validates required fields for cover page creation.
  */
 export function validateUnifiedCoverPageData(
   data: UnifiedCoverPageData
 ): ValidationResult {
   const errors: Record<string, string> = {};
 
-  // Personal / Student Details Validation
   if (!data.studentDetails.fullName.trim()) {
     errors["studentDetails.fullName"] = "Student full name is required.";
   }
@@ -273,24 +280,20 @@ export function validateUnifiedCoverPageData(
     errors["studentDetails.institutionName"] = "Institution name is required.";
   }
   if (!data.studentDetails.studentId.trim()) {
-    errors["studentDetails.studentId"] = "Student ID or Roll Number is required.";
+    errors["studentDetails.studentId"] = "Student ID is required.";
   }
   if (!data.studentDetails.classSemester.trim()) {
-    errors["studentDetails.classSemester"] = "Class, Semester, or Batch is required.";
+    errors["studentDetails.classSemester"] = "Class or Semester is required.";
   }
-
-  // Course Details Validation
   if (!data.courseDetails.courseName.trim()) {
-    errors["courseDetails.courseName"] = "Course / Subject name is required.";
+    errors["courseDetails.courseName"] = "Course or Subject name is required.";
   }
 
-  // Faculty Details Validation
   const primaryFaculty = data.facultyDetails[0];
   if (!primaryFaculty || !primaryFaculty.name.trim()) {
-    errors["facultyDetails.0.name"] = "Primary Faculty or Instructor name is required.";
+    errors["facultyDetails.0.name"] = "Primary faculty or instructor name is required.";
   }
 
-  // Submission Details Validation
   if (!data.submissionDetails.submissionType.trim()) {
     errors["submissionDetails.submissionType"] = "Submission type is required.";
   }
@@ -298,15 +301,13 @@ export function validateUnifiedCoverPageData(
     errors["submissionDetails.submissionDate"] = "Submission date is required.";
   }
 
-  // Additional Title Validation (Required for all academic submissions)
   const title =
     data.additionalDetails.assignmentTitle ||
     data.additionalDetails.paperName ||
     data.additionalDetails.essayTitle ||
     "";
   if (!title.trim()) {
-    errors["additionalDetails.assignmentTitle"] =
-      "Title is required (e.g. Assignment Title, Paper Name, or Experiment Title).";
+    errors["additionalDetails.assignmentTitle"] = "Title is required.";
   }
 
   return {

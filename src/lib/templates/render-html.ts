@@ -1,6 +1,5 @@
 /**
  * Escapes HTML characters to prevent XSS / HTML injection during template interpolation.
- * Required by design.md Section 7 security specifications.
  */
 export function escapeHtml(unsafe: string): string {
   return unsafe
@@ -25,7 +24,7 @@ export const DEFAULT_MARGIN_OPTIONS: MarginOptions = {
   enabled: true,
   style: "single",
   thickness: "narrow",
-  color: "#800020",
+  color: "#334155",
 };
 
 interface RenderTemplateOptions {
@@ -36,14 +35,15 @@ interface RenderTemplateOptions {
 }
 
 /**
- * Builds CSS border rules for the institutional margin frame.
+ * Builds CSS border rules and safe inner padding for the institutional margin frame.
+ * Padding keeps all text and crests strictly inside the frame in both screen iframe previews and PDF exports.
  */
 function buildMarginFrameCss(options?: MarginOptions): string {
   if (!options || !options.enabled || options.style === "none") {
     return "";
   }
 
-  const color = options.color || "#800020";
+  const color = options.color || "#334155";
   let borderRule = "";
 
   if (options.style === "single") {
@@ -64,18 +64,25 @@ function buildMarginFrameCss(options?: MarginOptions): string {
     borderRule = `border: ${width} double ${color};`;
   } else if (options.style === "triple") {
     if (options.thickness === "narrow") {
-      borderRule = `border: 2.5px solid ${color}; outline: 1px solid ${color}; outline-offset: -4px;`;
+      borderRule = `border: 2.5px solid ${color}; outline: 1px solid ${color}; outline-offset: -5px;`;
     } else if (options.thickness === "medium") {
-      borderRule = `border: 3.5px solid ${color}; outline: 1.5px solid ${color}; outline-offset: -6px;`;
+      borderRule = `border: 3.5px solid ${color}; outline: 1.5px solid ${color}; outline-offset: -7px;`;
     } else {
-      borderRule = `border: 5px solid ${color}; outline: 2.5px solid ${color}; outline-offset: -8px;`;
+      borderRule = `border: 5px solid ${color}; outline: 2.5px solid ${color}; outline-offset: -9px;`;
     }
   }
 
   return `
     <style id="academic-margin-frame-style">
       @page {
-        margin: 15mm 15mm 15mm 15mm !important;
+        margin: 0 !important;
+      }
+      html, body {
+        box-sizing: border-box !important;
+      }
+      body {
+        padding: 20mm 20mm 18mm 20mm !important;
+        margin: 0 !important;
       }
       .academic-margin-frame {
         position: fixed;
@@ -94,8 +101,7 @@ function buildMarginFrameCss(options?: MarginOptions): string {
 }
 
 /**
- * Generates dynamic font scaling and word-wrapping CSS to prevent overflow or truncation
- * on long institution names, assignment titles, and multi-faculty rosters.
+ * Generates dynamic font scaling and word-wrapping CSS to prevent overflow or truncation.
  */
 function buildLayoutSafetyCss(formData: Record<string, string>): string {
   const instLength = (formData.institutionName || "").length;
@@ -121,11 +127,9 @@ function buildLayoutSafetyCss(formData: Record<string, string>): string {
 
   return `
     <style id="academic-layout-safety-style">
-      /* Universal text-wrap and word-break rules */
       body, .inst, .dept, .title, .subtitle, .course-box, .grid, .col, .val, .meta, table, td, h1, h2, h3 {
         overflow-wrap: break-word !important;
         word-break: break-word !important;
-        hyphens: auto !important;
       }
       .inst {
         font-size: ${instFontSize} !important;
@@ -137,7 +141,6 @@ function buildLayoutSafetyCss(formData: Record<string, string>): string {
         max-width: 100% !important;
         line-height: 1.3 !important;
       }
-      /* Prevent multiple faculty members from overlapping */
       .faculty-item, .faculty-entry {
         display: block;
         page-break-inside: avoid;
@@ -146,19 +149,19 @@ function buildLayoutSafetyCss(formData: Record<string, string>): string {
       .grid {
         align-items: flex-start !important;
       }
+      .logo {
+        max-height: 68px;
+        max-width: 150px;
+        object-fit: contain;
+        margin: 0 auto 10px;
+        display: block;
+      }
     </style>
   `;
 }
 
 /**
  * Renders an institutional HTML template with validated, sanitized form data and optional margin borders.
- * Supports:
- * - Simple variable interpolation: {{variableName}}
- * - Conditional presence blocks: {{#variableName}}content{{/variableName}}
- * - Logo markup injection: {{logoHtml}}
- * - Multi-faculty roster injection: {{facultyHtml}}
- * - Dynamic font scaling & word wrapping safety
- * - Institutional margin framing
  */
 export function renderTemplateHtml({
   htmlTemplate,
@@ -168,34 +171,55 @@ export function renderTemplateHtml({
 }: RenderTemplateOptions): string {
   let output = htmlTemplate;
 
-  // 1. Handle logo HTML insertion
+  // 1. Handle logo HTML insertion (omit placeholder block when no logo is chosen)
   const logoMarkup = logoUrl
     ? `<img src="${escapeHtml(
         logoUrl
-      )}" alt="Institution Logo" class="logo" style="max-height:85px; max-width:180px; object-fit:contain; margin:0 auto 12px; display:block;" />`
-    : `<div class="logo" style="width:50px; height:50px; background:#800020; border-radius:12px; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:bold; font-size:24px;">🏛</div>`;
+      )}" alt="Institution Logo" class="logo" style="max-height:68px; max-width:150px; object-fit:contain; margin:0 auto 10px; display:block;" />`
+    : "";
 
   output = output.replace(/\{\{logoHtml\}\}/g, logoMarkup);
 
-  // 2. Handle facultyHtml injection if template supports it
+  // 2. Handle facultyHtml injection (supports both {{#facultyHtml}}...{{/facultyHtml}} and {{facultyHtml}})
   if (formData.facultyHtml) {
+    output = output.replace(
+      /\{\{#facultyHtml\}\}([\s\S]*?)\{\{\/facultyHtml\}\}/g,
+      formData.facultyHtml
+    );
     output = output.replace(/\{\{facultyHtml\}\}/g, formData.facultyHtml);
+  } else {
+    output = output.replace(/\{\{#facultyHtml\}\}[\s\S]*?\{\{\/facultyHtml\}\}/g, "");
+    output = output.replace(/\{\{facultyHtml\}\}/g, "");
   }
 
-  // 3. Process conditional blocks: {{#key}}content{{/key}}
-  output = output.replace(
-    /\{\{#([a-zA-Z0-9_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
-    (_, key: string, innerContent: string) => {
-      const val = formData[key];
-      if (val && val.trim().length > 0) {
-        return innerContent.replace(
-          new RegExp(`\\{\\{${key}\\}\\}`, "g"),
-          escapeHtml(val)
-        );
+  // 3. Process conditional blocks (multiple passes handle one level of nesting cleanly)
+  for (let pass = 0; pass < 2; pass++) {
+    output = output.replace(
+      /\{\{#([a-zA-Z0-9_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
+      (_, key: string, innerContent: string) => {
+        const val = formData[key];
+        if (val && val.trim().length > 0) {
+          return innerContent.replace(
+            new RegExp(`\\{\\{${key}\\}\\}`, "g"),
+            escapeHtml(val)
+          );
+        }
+        return "";
       }
-      return "";
-    }
-  );
+    );
+
+    // Inverse conditional blocks: {{^key}}content{{/key}}
+    output = output.replace(
+      /\{\{\^([a-zA-Z0-9_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
+      (_, key: string, innerContent: string) => {
+        const val = formData[key];
+        if (!val || val.trim().length === 0) {
+          return innerContent;
+        }
+        return "";
+      }
+    );
+  }
 
   // 4. Process remaining regular variable substitutions: {{key}}
   output = output.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (_, key: string) => {
@@ -203,7 +227,7 @@ export function renderTemplateHtml({
     return val ? escapeHtml(val) : "";
   });
 
-  // 5. Inject Layout Safety CSS (Dynamic Font Scaling & Word Wrapping)
+  // 5. Inject Layout Safety CSS
   const safetyCss = buildLayoutSafetyCss(formData);
   if (output.includes("</head>")) {
     output = output.replace("</head>", `${safetyCss}</head>`);

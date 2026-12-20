@@ -1,9 +1,8 @@
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
-import CredentialsProvider from "next-auth/providers/credentials";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { generateUniqueUserId, generateCandidateId } from "./unique-id";
+import { generateUniqueUserId } from "./unique-id";
 import type { AuthProvider } from "@/lib/supabase/types";
 
 export const authOptions: NextAuthOptions = {
@@ -30,39 +29,37 @@ export const authOptions: NextAuthOptions = {
         },
       },
     }),
-    // Development Mock Provider for local environment testing
-    ...(process.env.NODE_ENV === "development"
-      ? [
-          CredentialsProvider({
-            id: "academic-dev",
-            name: "Academic Test Student (Dev)",
-            credentials: {
-              email: { label: "Email", type: "email", placeholder: "student@university.edu" },
-              name: { label: "Full Name", type: "text", placeholder: "Alex Rivera" },
-            },
-            async authorize(credentials) {
-              if (!credentials?.email) return null;
-              return {
-                id: "dev-student-1",
-                email: credentials.email,
-                name: credentials.name || "Alex Rivera",
-              };
-            },
-          }),
-        ]
-      : []),
   ],
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, // 30 days
+    maxAge: 30 * 24 * 60 * 60,
   },
   pages: {
     signIn: "/auth/signin",
     error: "/auth/signin",
   },
   callbacks: {
+    async redirect({ url, baseUrl }) {
+      if (url.startsWith("/") && !url.startsWith("//")) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        const target = new URL(url);
+        const base = new URL(baseUrl);
+        if (target.origin === base.origin) {
+          return url;
+        }
+        // Allow same hostname on different local ports (e.g. localhost:3098 vs NEXTAUTH_URL localhost:3000)
+        if (target.hostname === base.hostname && target.hostname === "localhost") {
+          return url;
+        }
+      } catch {
+        // Fallback to baseUrl
+      }
+      return baseUrl;
+    },
+
     async signIn({ user, account, profile }) {
-      // Gracefully handle private GitHub emails
       if (!user.email && account?.provider === "github") {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const ghLogin = (profile as any)?.login || user.id;
@@ -71,26 +68,19 @@ export const authOptions: NextAuthOptions = {
 
       if (!user.email) return false;
 
-      // When Supabase is configured, sync or create user in Supabase 'users' and 'user_profiles'
       try {
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-        // If placeholder credentials, allow sign in to proceed in dev
-        if (
-          !supabaseUrl ||
-          !serviceKey ||
-          supabaseUrl.includes("mock-project") ||
-          serviceKey.includes("mock")
-        ) {
+        if (!supabaseUrl || !serviceKey) {
           return true;
         }
 
         const adminClient = createAdminClient();
-        const provider = (account?.provider || "google") as AuthProvider;
+        const provider: AuthProvider =
+          account?.provider === "github" ? "github" : "google";
         const providerId = account?.providerAccountId || user.id;
 
-        // Check if user already exists
         const { data: existingUser } = await adminClient
           .from("users")
           .select("id, unique_user_id")
@@ -112,11 +102,10 @@ export const authOptions: NextAuthOptions = {
 
           if (insertError) {
             console.error("Error creating user record in Supabase:", insertError);
-            return false;
+            return true;
           }
 
           if (newUser) {
-            // Seed initial empty profile
             await adminClient.from("user_profiles").insert({
               user_id: newUser.id,
               full_name: user.name || null,
@@ -128,45 +117,40 @@ export const authOptions: NextAuthOptions = {
         return true;
       } catch (err) {
         console.error("Error during NextAuth signIn callback:", err);
-        return true; // Still allow session creation for resiliency
+        return true;
       }
     },
 
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
+      if (account?.provider) {
+        token.authProvider = account.provider;
+      }
+
       if (user) {
         token.id = user.id;
         token.email = user.email || undefined;
         token.name = user.name || undefined;
 
-        // Attempt to fetch matching unique_user_id from DB
         try {
           const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
           const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-          if (
-            supabaseUrl &&
-            serviceKey &&
-            !supabaseUrl.includes("mock") &&
-            user.email
-          ) {
+          if (supabaseUrl && serviceKey && user.email) {
             const adminClient = createAdminClient();
             const { data: dbUser } = await adminClient
               .from("users")
-              .select("id, unique_user_id")
+              .select("id, unique_user_id, auth_provider")
               .eq("email", user.email)
               .maybeSingle();
 
             if (dbUser) {
               token.id = dbUser.id;
               token.uniqueUserId = dbUser.unique_user_id;
+              token.authProvider = dbUser.auth_provider;
             }
           }
         } catch {
-          // Fallback in case of network or mock database
-        }
-
-        if (!token.uniqueUserId) {
-          token.uniqueUserId = `STU-${generateCandidateId().slice(0, 5)}`;
+          // Do not invent ephemeral uniqueUserId when database lookup fails
         }
       }
 
@@ -175,9 +159,9 @@ export const authOptions: NextAuthOptions = {
 
     async session({ session, token }) {
       if (token && session.user) {
-        session.user.id = (token.id as string) || "user-id-default";
-        session.user.uniqueUserId =
-          (token.uniqueUserId as string) || `STU-${generateCandidateId().slice(0, 5)}`;
+        session.user.id = (token.id as string) || "";
+        session.user.uniqueUserId = token.uniqueUserId || undefined;
+        session.user.authProvider = token.authProvider || undefined;
       }
       return session;
     },

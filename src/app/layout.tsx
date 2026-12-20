@@ -17,9 +17,9 @@ const merriweather = Merriweather({
 });
 
 export const metadata: Metadata = {
-  title: "Student Cover Page Maker — Professional Academic Cover Sheets",
+  title: "Student Toolkit — Free Tools for Students",
   description:
-    "Generate professional, institution-formatted cover pages for assignments in seconds. Eliminate repetitive formatting with persistent profiles.",
+    "Simple, free tools for students starting with an academic cover page maker and PDF exporter.",
   icons: {
     icon: "/favicon.ico",
   },

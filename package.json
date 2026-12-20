@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^153.0.0",

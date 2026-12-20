@@ -1,56 +1,94 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
-import { LogOut, User } from "lucide-react";
+import { UserAvatar } from "@/components/layout/user-avatar";
+import { LogOut, LogIn, Menu } from "lucide-react";
 
 interface HeaderProps {
-  studentId?: string;
+  uniqueUserId?: string;
   userName?: string;
+  userImage?: string;
+  isAuthenticated?: boolean;
+  onOpenMobileMenu?: () => void;
 }
 
 export function Header({
-  studentId = "STU-84920",
-  userName = "Alex Rivera",
+  uniqueUserId,
+  userName,
+  userImage,
+  isAuthenticated = false,
+  onOpenMobileMenu,
 }: HeaderProps) {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
-  const currentStudentId = session?.user?.uniqueUserId || studentId;
-  const currentUserName = session?.user?.name || userName;
+  const signedIn = status === "authenticated" || isAuthenticated;
+  const currentUserName = session?.user?.name || userName || "Account";
+  const currentUserImage = session?.user?.image || userImage;
+  const currentUniqueId = session?.user?.uniqueUserId || uniqueUserId;
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-end gap-4 shrink-0">
-      {/* Student ID badge */}
-      <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 rounded-full border border-slate-200 text-xs font-mono text-slate-700">
-        <span className="text-slate-500">ID:</span>
-        <span className="font-semibold text-slate-900">{currentStudentId}</span>
-      </div>
-
-      {/* User profile avatar & name */}
-      <div className="flex items-center gap-3 pl-2 border-l border-slate-200">
-        <div className="w-8 h-8 rounded-full bg-crimson-100 border border-crimson-200 flex items-center justify-center text-crimson-brand font-semibold text-xs overflow-hidden">
-          {session?.user?.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={session.user.image}
-              alt={currentUserName}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <User className="w-4 h-4 text-crimson-brand" />
-          )}
-        </div>
-        <span className="text-sm font-medium text-slate-800">{currentUserName}</span>
-
-        {/* Sign out button */}
+    <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+      <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => signOut({ callbackUrl: "/auth/signin" })}
-          title="Sign out"
-          className="p-1.5 rounded-lg text-slate-400 hover:text-crimson-brand hover:bg-slate-100 transition-colors"
+          onClick={onOpenMobileMenu}
+          aria-label="Open navigation menu"
+          className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
         >
-          <LogOut className="w-4 h-4" />
+          <Menu className="w-5 h-5" />
         </button>
+        <Link
+          href="/"
+          className="text-sm font-bold text-slate-900 lg:hidden truncate"
+        >
+          Student Toolkit
+        </Link>
+      </div>
+
+      <div className="flex items-center gap-3">
+        {signedIn ? (
+          <>
+            {currentUniqueId && (
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-slate-100 rounded-full border border-slate-200 text-xs font-mono text-slate-700">
+                <span className="text-slate-500">ID:</span>
+                <span className="font-semibold text-slate-900">{currentUniqueId}</span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+              <UserAvatar name={currentUserName} image={currentUserImage} size="sm" />
+              <span className="hidden sm:inline text-sm font-medium text-slate-800 max-w-[160px] truncate">
+                {currentUserName}
+              </span>
+
+              <button
+                type="button"
+                onClick={() =>
+                  signOut({
+                    callbackUrl:
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}/auth/signin`
+                        : "/auth/signin",
+                  })
+                }
+                title="Sign out"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <Link
+            href="/auth/signin"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors"
+          >
+            <LogIn className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Sign In</span>
+          </Link>
+        )}
       </div>
     </header>
   );

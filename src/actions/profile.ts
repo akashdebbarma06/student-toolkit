@@ -6,6 +6,7 @@ import { profileFormSchema, type ProfileFormValues } from "@/lib/validations/pro
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateUniqueUserId } from "@/lib/auth/unique-id";
 import { revalidatePath } from "next/cache";
+import type { AuthProvider } from "@/lib/supabase/types";
 
 export interface ProfileActionResult {
   success: boolean;
@@ -13,9 +14,23 @@ export interface ProfileActionResult {
   error?: string;
 }
 
+function toFriendlyDatabaseError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("fetch failed") ||
+    lower.includes("enotfound") ||
+    lower.includes("econnrefused") ||
+    lower.includes("network") ||
+    lower.includes("missing next_public_supabase_url")
+  ) {
+    return "Could not connect to the database right now. Check your Supabase connection or try again later.";
+  }
+  return "Unable to save your profile right now. Please try again.";
+}
+
 /**
- * Server action to save/update student baseline profile.
- * Enforces server-side validation and generates immutable unique_user_id on first save if absent.
+ * Server action to save or update the signed-in student's baseline profile.
  */
 export async function saveStudentProfileAction(
   data: ProfileFormValues
@@ -25,11 +40,10 @@ export async function saveStudentProfileAction(
   if (!session?.user?.email) {
     return {
       success: false,
-      error: "You must be authenticated to perform this action.",
+      error: "Please sign in to save your profile.",
     };
   }
 
-  // 1. Server-side validation
   const validationResult = profileFormSchema.safeParse(data);
   if (!validationResult.success) {
     const errorMsg = validationResult.error.issues
@@ -47,29 +61,26 @@ export async function saveStudentProfileAction(
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    // Handle mock environment gracefully
-    if (
-      !supabaseUrl ||
-      !serviceKey ||
-      supabaseUrl.includes("mock") ||
-      serviceKey.includes("mock")
-    ) {
-      revalidatePath("/profile");
-      revalidatePath("/dashboard");
+    if (!supabaseUrl || !serviceKey) {
       return {
-        success: true,
-        uniqueUserId: session.user.uniqueUserId || "STU-84920",
+        success: false,
+        error: "Database is not configured yet. Please set Supabase environment variables.",
       };
     }
 
     const adminClient = createAdminClient();
+    const authProvider: AuthProvider =
+      session.user.authProvider === "github" ? "github" : "google";
 
-    // 2. Lookup or create user row
-    let userRow = await adminClient
+    const userRow = await adminClient
       .from("users")
       .select("id, unique_user_id")
       .eq("email", session.user.email)
       .maybeSingle();
+
+    if (userRow.error) {
+      throw userRow.error;
+    }
 
     let userId = userRow.data?.id;
     let uniqueUserId = userRow.data?.unique_user_id;
@@ -80,7 +91,7 @@ export async function saveStudentProfileAction(
         .from("users")
         .insert({
           email: session.user.email,
-          auth_provider: "google",
+          auth_provider: authProvider,
           auth_provider_id: session.user.id || session.user.email,
           unique_user_id: uniqueUserId,
         })
@@ -88,12 +99,11 @@ export async function saveStudentProfileAction(
         .single();
 
       if (createError || !newUser) {
-        throw new Error(createError?.message || "Failed to initialize user identity record.");
+        throw createError || new Error("Failed to initialize user identity record.");
       }
       userId = newUser.id;
       uniqueUserId = newUser.unique_user_id;
     } else if (!uniqueUserId) {
-      // User existed but had no unique_user_id: generate once, immutable
       uniqueUserId = await generateUniqueUserId(adminClient);
       await adminClient
         .from("users")
@@ -101,10 +111,10 @@ export async function saveStudentProfileAction(
         .eq("id", userId);
     }
 
-    // 3. Upsert user_profiles with extra_fields JSONB
     const extraFields = {
       academic_year: values.academicYear,
       student_id: values.studentId || null,
+      roll_no: values.rollNo || null,
       enrollment_no: values.enrollmentNo || null,
       registration_no: values.registrationNo || null,
       department_code: values.departmentCode || null,
@@ -113,19 +123,18 @@ export async function saveStudentProfileAction(
     const { error: profileError } = await adminClient.from("user_profiles").upsert({
       user_id: userId,
       full_name: values.fullName,
-      dob: values.dob ? values.dob : null,
       institution_name: values.institutionName,
       course_details: values.courseDetails,
-      phone: values.phone || null,
       extra_fields: extraFields,
       updated_at: new Date().toISOString(),
     });
 
     if (profileError) {
-      throw new Error(`Profile save failed: ${profileError.message}`);
+      throw profileError;
     }
 
     revalidatePath("/profile");
+    revalidatePath("/create");
     revalidatePath("/dashboard");
 
     return {
@@ -133,18 +142,16 @@ export async function saveStudentProfileAction(
       uniqueUserId,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "An unexpected error occurred.";
     console.error("Save profile error:", err);
     return {
       success: false,
-      error: message,
+      error: toFriendlyDatabaseError(err),
     };
   }
 }
 
 /**
- * Server action to save current cover page form values as the student's persistent autofill defaults.
- * Allows instant write-back from the cover page editor without requiring PDF compilation.
+ * Saves current cover page form values as persistent autofill defaults for signed-in users.
  */
 export async function saveAutofillDefaultsAction(
   formData: Record<string, string>
@@ -153,25 +160,30 @@ export async function saveAutofillDefaultsAction(
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.email) {
-      return { success: false, error: "Authentication required to update defaults." };
+      return {
+        success: false,
+        error: "Sign in to save defaults across devices. Your draft is still saved in this browser.",
+      };
     }
 
     const adminClient = createAdminClient();
 
-    // Resolve user UUID
-    const { data: userRow } = await adminClient
+    const { data: userRow, error: userErr } = await adminClient
       .from("users")
       .select("id")
       .eq("email", session.user.email)
       .maybeSingle();
 
+    if (userErr) {
+      throw userErr;
+    }
+
     if (!userRow?.id) {
-      return { success: false, error: "User profile record not found." };
+      return { success: false, error: "Please save your profile on the Profile page first." };
     }
 
     const userId = userRow.id;
 
-    // Fetch existing profile to preserve existing fields
     const { data: currentProfile } = await adminClient
       .from("user_profiles")
       .select("*")
@@ -179,19 +191,27 @@ export async function saveAutofillDefaultsAction(
       .maybeSingle();
 
     const existingExtra = (currentProfile?.extra_fields as Record<string, string>) || {};
-    const mergedExtra = { ...existingExtra, ...formData };
+    const mergedExtra = {
+      ...existingExtra,
+      student_id: formData.studentId || existingExtra.student_id || "",
+      roll_no: formData.rollNo || existingExtra.roll_no || "",
+      enrollment_no: formData.enrollmentNo || existingExtra.enrollment_no || "",
+      registration_no: formData.registrationNo || existingExtra.registration_no || "",
+      department_code: formData.department || existingExtra.department_code || "",
+      academic_year: formData.session || existingExtra.academic_year || "",
+    };
 
     const { error: upsertError } = await adminClient.from("user_profiles").upsert({
       user_id: userId,
       full_name: formData.fullName || currentProfile?.full_name || null,
       institution_name: formData.institutionName || currentProfile?.institution_name || null,
-      course_details: formData.courseDetails || formData.subject || currentProfile?.course_details || null,
+      course_details: formData.courseName || formData.subject || currentProfile?.course_details || null,
       extra_fields: mergedExtra,
       updated_at: new Date().toISOString(),
     });
 
     if (upsertError) {
-      return { success: false, error: upsertError.message };
+      throw upsertError;
     }
 
     revalidatePath("/profile");
@@ -200,8 +220,7 @@ export async function saveAutofillDefaultsAction(
 
     return { success: true };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to update profile defaults.";
-    return { success: false, error: message };
+    console.error("Save autofill defaults error:", err);
+    return { success: false, error: toFriendlyDatabaseError(err) };
   }
 }
-

@@ -1,9 +1,7 @@
 import React from "react";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Header } from "@/components/layout/header";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/options";
-import { redirect } from "next/navigation";
+import { AppShell } from "@/components/layout/app-shell";
 
 export default async function AppLayout({
   children,
@@ -12,23 +10,19 @@ export default async function AppLayout({
 }) {
   const session = await getServerSession(authOptions);
 
-  // Fallback check in addition to middleware
-  if (!session && process.env.NODE_ENV === "production") {
-    redirect("/auth/signin");
-  }
-
-  const studentId = session?.user?.uniqueUserId || "STU-84920";
-  const userName = session?.user?.name || "Alex Rivera";
+  const uniqueUserId = session?.user?.uniqueUserId;
+  const userName = session?.user?.name || undefined;
+  const userImage = session?.user?.image || undefined;
+  const isAuthenticated = Boolean(session?.user);
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar studentId={studentId} />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Header studentId={studentId} userName={userName} />
-        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
-          {children}
-        </main>
-      </div>
-    </div>
+    <AppShell
+      uniqueUserId={uniqueUserId}
+      userName={userName}
+      userImage={userImage}
+      isAuthenticated={isAuthenticated}
+    >
+      {children}
+    </AppShell>
   );
 }

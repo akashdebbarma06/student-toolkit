@@ -19,7 +19,6 @@ import {
   Plus,
   Trash2,
   Sparkles,
-  Layers,
   AlertCircle,
 } from "lucide-react";
 
@@ -137,7 +136,7 @@ export function UnifiedCoverPageForm({
       <div className="academic-card p-6 md:p-7 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <User className="w-4 h-4 text-crimson-brand" />
+            <User className="w-4 h-4 text-indigo-600" />
             <span>Personal &amp; Student Details</span>
           </h3>
           <span className="text-[11px] font-mono text-slate-400">Section 1 of 5</span>
@@ -148,25 +147,25 @@ export function UnifiedCoverPageForm({
           <div className="sm:col-span-2">
             <label
               htmlFor="student-fullName"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-[13px] font-semibold text-slate-700 mb-1.5"
             >
-              Full Legal Name <span className="text-crimson-brand font-bold">*</span>
+              Full Name <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="student-fullName"
               type="text"
               value={data.studentDetails.fullName}
               onChange={(e) => handleStudentChange("fullName", e.target.value)}
-              placeholder="e.g. Alex Morgan"
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              placeholder="e.g. Priya Sharma"
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["studentDetails.fullName"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
               }`}
             />
             {errors["studentDetails.fullName"] && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
+              <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 {errors["studentDetails.fullName"]}
               </p>
             )}
@@ -176,10 +175,10 @@ export function UnifiedCoverPageForm({
           <div className="sm:col-span-2">
             <label
               htmlFor="student-institutionName"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-[13px] font-semibold text-slate-700 mb-1.5"
             >
               Institution / University Name{" "}
-              <span className="text-crimson-brand font-bold">*</span>
+              <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="student-institutionName"
@@ -188,48 +187,66 @@ export function UnifiedCoverPageForm({
               onChange={(e) =>
                 handleStudentChange("institutionName", e.target.value)
               }
-              placeholder="e.g. NATIONAL INSTITUTE OF TECHNOLOGY"
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              placeholder="e.g. National Institute of Technology"
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["studentDetails.institutionName"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
               }`}
             />
             {errors["studentDetails.institutionName"] && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
+              <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 {errors["studentDetails.institutionName"]}
               </p>
             )}
           </div>
 
-          {/* Student ID / Roll No. */}
+          {/* Student ID */}
           <div>
             <label
               htmlFor="student-studentId"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-[13px] font-semibold text-slate-700 mb-1.5"
             >
-              Student ID / Roll No.{" "}
-              <span className="text-crimson-brand font-bold">*</span>
+              Student ID{" "}
+              <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="student-studentId"
               type="text"
               value={data.studentDetails.studentId}
               onChange={(e) => handleStudentChange("studentId", e.target.value)}
-              placeholder="e.g. CS22B1044 or 2024-STU-882"
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              placeholder="e.g. CS24B1044"
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["studentDetails.studentId"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
               }`}
             />
             {errors["studentDetails.studentId"] && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
+              <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 {errors["studentDetails.studentId"]}
               </p>
             )}
+          </div>
+
+          {/* Roll Number (Separate from Student ID) */}
+          <div>
+            <label
+              htmlFor="student-rollNo"
+              className="block text-[13px] font-semibold text-slate-700 mb-1.5"
+            >
+              Roll Number <span className="text-slate-400 font-normal">(Optional)</span>
+            </label>
+            <input
+              id="student-rollNo"
+              type="text"
+              value={data.studentDetails.rollNo || ""}
+              onChange={(e) => handleStudentChange("rollNo", e.target.value)}
+              placeholder="e.g. 24"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
+            />
           </div>
 
           {/* Class / Semester */}
@@ -239,7 +256,7 @@ export function UnifiedCoverPageForm({
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
               Class / Semester / Batch{" "}
-              <span className="text-crimson-brand font-bold">*</span>
+              <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="student-classSemester"
@@ -248,8 +265,8 @@ export function UnifiedCoverPageForm({
               onChange={(e) =>
                 handleStudentChange("classSemester", e.target.value)
               }
-              placeholder="e.g. Semester V (Autumn 2024) or Year 3"
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              placeholder="e.g. Semester V"
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["studentDetails.classSemester"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
@@ -277,7 +294,7 @@ export function UnifiedCoverPageForm({
               value={data.studentDetails.department || ""}
               onChange={(e) => handleStudentChange("department", e.target.value)}
               placeholder="e.g. Computer Science & Engineering"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
 
@@ -297,7 +314,7 @@ export function UnifiedCoverPageForm({
                 handleStudentChange("enrollmentId", e.target.value)
               }
               placeholder="e.g. ENR-2022-8812"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
 
@@ -317,7 +334,7 @@ export function UnifiedCoverPageForm({
                 handleStudentChange("registrationNo", e.target.value)
               }
               placeholder="e.g. REG-8829104"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
         </div>
@@ -327,7 +344,7 @@ export function UnifiedCoverPageForm({
       <div className="academic-card p-6 md:p-7 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-crimson-brand" />
+            <BookOpen className="w-4 h-4 text-indigo-600" />
             <span>Course Details</span>
           </h3>
           <span className="text-[11px] font-mono text-slate-400">Section 2 of 5</span>
@@ -340,7 +357,7 @@ export function UnifiedCoverPageForm({
               htmlFor="course-courseName"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Course / Subject Name <span className="text-crimson-brand font-bold">*</span>
+              Course / Subject Name <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="course-courseName"
@@ -348,7 +365,7 @@ export function UnifiedCoverPageForm({
               value={data.courseDetails.courseName}
               onChange={(e) => handleCourseChange("courseName", e.target.value)}
               placeholder="e.g. Distributed Systems & Cloud Computing"
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["courseDetails.courseName"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
@@ -376,7 +393,7 @@ export function UnifiedCoverPageForm({
               value={data.courseDetails.courseCode || ""}
               onChange={(e) => handleCourseChange("courseCode", e.target.value)}
               placeholder="e.g. CS-504"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
         </div>
@@ -386,13 +403,13 @@ export function UnifiedCoverPageForm({
       <div className="academic-card p-6 md:p-7 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-crimson-brand" />
+            <GraduationCap className="w-4 h-4 text-indigo-600" />
             <h3 className="text-sm font-bold text-slate-900">Faculty &amp; Evaluator Details</h3>
           </div>
           <button
             type="button"
             onClick={handleAddFaculty}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-crimson-50 text-crimson-brand hover:bg-crimson-100 transition-colors border border-crimson-brand/20 shadow-2xs"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors border border-indigo-200 shadow-2xs"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add New Faculty</span>
@@ -411,7 +428,7 @@ export function UnifiedCoverPageForm({
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-crimson-brand" />
+                  <span className="w-2 h-2 rounded-full bg-indigo-600" />
                   {idx === 0 ? "Primary Instructor / Evaluator *" : `Co-Faculty / Mentor #${idx + 1}`}
                 </span>
 
@@ -431,7 +448,7 @@ export function UnifiedCoverPageForm({
                 {/* Faculty Name */}
                 <div className="sm:col-span-3">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Faculty Full Name {idx === 0 && <span className="text-crimson-brand">*</span>}
+                    Faculty Full Name {idx === 0 && <span className="text-indigo-600">*</span>}
                   </label>
                   <input
                     type="text"
@@ -439,8 +456,8 @@ export function UnifiedCoverPageForm({
                     onChange={(e) =>
                       handleFacultyMemberChange(idx, "name", e.target.value)
                     }
-                    placeholder="e.g. Dr. Evelyn Vance, Ph.D."
-                    className={`w-full px-3 py-2 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+                    placeholder="e.g. Dr. R. Nair"
+                    className={`w-full px-3 py-2 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                       idx === 0 && errors["facultyDetails.0.name"]
                         ? "border-red-400 bg-red-50/20"
                         : "border-slate-300"
@@ -467,7 +484,7 @@ export function UnifiedCoverPageForm({
                     }
                     list={`designations-${idx}`}
                     placeholder="e.g. Associate Professor & Head of Lab"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
                   />
                   <datalist id={`designations-${idx}`}>
                     {COMMON_FACULTY_DESIGNATIONS.map((d) => (
@@ -488,7 +505,7 @@ export function UnifiedCoverPageForm({
                       handleFacultyMemberChange(idx, "department", e.target.value)
                     }
                     placeholder="e.g. Dept of CS"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
                   />
                 </div>
               </div>
@@ -501,7 +518,7 @@ export function UnifiedCoverPageForm({
       <div className="academic-card p-6 md:p-7 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-crimson-brand" />
+            <Calendar className="w-4 h-4 text-indigo-600" />
             <span>Submission Details</span>
           </h3>
           <span className="text-[11px] font-mono text-slate-400">Section 4 of 5</span>
@@ -514,13 +531,13 @@ export function UnifiedCoverPageForm({
               htmlFor="submission-type"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Submission Type <span className="text-crimson-brand font-bold">*</span>
+              Submission Type <span className="text-indigo-600 font-bold">*</span>
             </label>
             <select
               id="submission-type"
               value={data.submissionDetails.submissionType}
               onChange={(e) => handleSubmissionChange("submissionType", e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all font-medium"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all font-medium"
             >
               {SUBMISSION_TYPES.map((type) => (
                 <option key={type} value={type}>
@@ -543,8 +560,8 @@ export function UnifiedCoverPageForm({
               type="text"
               value={data.submissionDetails.session || ""}
               onChange={(e) => handleSubmissionChange("session", e.target.value)}
-              placeholder="e.g. 2024–2025"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              placeholder="e.g. 2026-2027"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
 
@@ -554,7 +571,7 @@ export function UnifiedCoverPageForm({
               htmlFor="submission-date"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Submission Date <span className="text-crimson-brand font-bold">*</span>
+              Submission Date <span className="text-indigo-600 font-bold">*</span>
             </label>
             <div className="relative">
               <input
@@ -564,7 +581,7 @@ export function UnifiedCoverPageForm({
                 onChange={(e) =>
                   handleSubmissionChange("submissionDate", e.target.value)
                 }
-                className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+                className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                   errors["submissionDetails.submissionDate"]
                     ? "border-red-400 bg-red-50/20"
                     : "border-slate-300"
@@ -585,19 +602,19 @@ export function UnifiedCoverPageForm({
       <div className="academic-card p-6 md:p-7 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-crimson-brand" />
+            <FileText className="w-4 h-4 text-indigo-600" />
             <h3 className="text-sm font-bold text-slate-900">
               Additional Details &bull; {subType}
             </h3>
           </div>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-crimson-50 text-crimson-brand border border-crimson-brand/20">
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-600 border border-indigo-200">
             Dynamic for {subType}
           </span>
         </div>
 
         {/* Dynamic Context Banner */}
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-crimson-brand shrink-0" />
+          <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
           <span>
             These fields are tailored for <strong>{subType}</strong> submissions and automatically populate the corresponding title blocks on your cover sheet.
           </span>
@@ -617,7 +634,7 @@ export function UnifiedCoverPageForm({
                 : subType === "Project Report" || subType === "Dissertation / Thesis"
                 ? "Project / Thesis Title"
                 : "Assignment Title"}{" "}
-              <span className="text-crimson-brand font-bold">*</span>
+              <span className="text-indigo-600 font-bold">*</span>
             </label>
             <input
               id="additional-title"
@@ -633,7 +650,7 @@ export function UnifiedCoverPageForm({
                   ? "e.g. Rethinking Epistemic Authority in Networked Democracies"
                   : "e.g. Advanced Neural Architectures for Multimodal Representation"
               }
-              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all ${
+              className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                 errors["additionalDetails.assignmentTitle"]
                   ? "border-red-400 bg-red-50/20"
                   : "border-slate-300"
@@ -663,7 +680,7 @@ export function UnifiedCoverPageForm({
                 handleAdditionalChange("assignmentSubtitle", e.target.value)
               }
               placeholder="e.g. Practical Laboratory Session 04 - High-Availability Clusters"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
 
@@ -685,7 +702,7 @@ export function UnifiedCoverPageForm({
                     handleAdditionalChange("experimentNo", e.target.value)
                   }
                   placeholder="e.g. EXP-04"
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
                 />
               </div>
 
@@ -704,7 +721,7 @@ export function UnifiedCoverPageForm({
                     handleAdditionalChange("benchNo", e.target.value)
                   }
                   placeholder="e.g. Station #12"
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
                 />
               </div>
 
@@ -723,7 +740,7 @@ export function UnifiedCoverPageForm({
                     handleAdditionalChange("batchGroup", e.target.value)
                   }
                   placeholder="e.g. Batch B2 - Friday Session"
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
                 />
               </div>
             </>
@@ -742,7 +759,7 @@ export function UnifiedCoverPageForm({
               type="date"
               value={data.additionalDetails.dueDate || ""}
               onChange={(e) => handleAdditionalChange("dueDate", e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-crimson-brand/20 focus:border-crimson-brand transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
             />
           </div>
         </div>
