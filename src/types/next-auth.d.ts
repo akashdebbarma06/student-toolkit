@@ -4,7 +4,8 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
-      uniqueUserId: string;
+      uniqueUserId?: string;
+      authProvider?: string;
     } & DefaultSession["user"];
   }
 
@@ -18,5 +19,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
     uniqueUserId?: string;
+    authProvider?: string;
   }
 }

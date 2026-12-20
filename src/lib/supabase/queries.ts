@@ -338,7 +338,8 @@ export async function getUserCoverPages(
   if (!isValidUuid(userId)) return [];
 
   // Query cover pages with template join
-  let data: any[] | null = null;
+  type CoverPageWithTemplate = CoverPageRow & { templates?: { name?: string } | null };
+  let data: CoverPageWithTemplate[] | null = null;
   const { data: joinData, error: joinError } = await client
     .from("cover_pages")
     .select("*, templates(name)")

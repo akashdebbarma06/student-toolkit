@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const root = process.cwd();
+const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "student-toolkit-smoke-"));
+
+let passed = 0;
+function pass(label) {
+  passed += 1;
+  console.log(`PASS: ${label}`);
+}
+
+async function runUnitChecks() {
+  // Compile pure template, type, and validation modules to temp dir
+  const tscBin = path.join(root, "node_modules", "typescript", "bin", "tsc");
+  const tempTsconfig = path.join(outDir, "tsconfig.smoke.json");
+  fs.writeFileSync(
+    tempTsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        outDir,
+        rootDir: path.join(root, "src"),
+        module: "commonjs",
+        target: "es2020",
+        esModuleInterop: true,
+        skipLibCheck: true,
+        moduleResolution: "node",
+        baseUrl: root,
+        paths: { "@/*": ["src/*"] },
+      },
+      files: [
+        path.join(root, "src/lib/templates/defaults.ts"),
+        path.join(root, "src/lib/templates/render-html.ts"),
+        path.join(root, "src/lib/templates/slugs.ts"),
+        path.join(root, "src/lib/types/cover-page.ts"),
+        path.join(root, "src/lib/validations/profile.ts"),
+      ],
+    })
+  );
+  execFileSync(process.execPath, [tscBin, "-p", tempTsconfig], {
+    cwd: root,
+    stdio: "pipe",
+  });
+
+  // Resolve "@/..." aliases and repo node_modules inside compiled temp JS files
+  const Module = require("node:module");
+  const origResolve = Module._resolveFilename;
+  const repoNodeModules = path.join(root, "node_modules");
+  Module._resolveFilename = function (request, parent, isMain, options) {
+    if (request.startsWith("@/")) {
+      const mapped = path.join(outDir, request.slice(2));
+      return origResolve.call(this, mapped, parent, isMain, options);
+    }
+    try {
+      return origResolve.call(this, request, parent, isMain, options);
+    } catch {
+      const extraOptions = {
+        ...options,
+        paths: [...(options?.paths || []), repoNodeModules],
+      };
+      return origResolve.call(this, request, parent, isMain, extraOptions);
+    }
+  };
+
+  const { DEFAULT_TEMPLATES, getFallbackTemplateByIdOrSlug } = require(
+    path.join(outDir, "lib", "templates", "defaults.js")
+  );
+  const { renderTemplateHtml } = require(
+    path.join(outDir, "lib", "templates", "render-html.js")
+  );
+  const {
+    initialValuesToUnifiedData,
+    unifiedDataToFlatValues,
+  } = require(path.join(outDir, "lib", "types", "cover-page.js"));
+  const { calculateProfileCompletion } = require(
+    path.join(outDir, "lib", "validations", "profile.js")
+  );
+
+  // 1. All 3 templates switch cleanly
+  assert.equal(DEFAULT_TEMPLATES.length, 3);
+  assert.equal(getFallbackTemplateByIdOrSlug("standard-institutional").id, "11111111-1111-1111-1111-111111111111");
+  assert.equal(getFallbackTemplateByIdOrSlug("academic-minimal").id, "22222222-2222-2222-2222-222222222222");
+  assert.equal(getFallbackTemplateByIdOrSlug("technical-laboratory").id, "33333333-3333-3333-3333-333333333333");
+  pass("All 3 fallback templates resolve by slug");
+
+  // 2. Separate rollNo, studentId, session, semester, and faculty department
+  const unified = initialValuesToUnifiedData({
+    fullName: "Priya Sharma",
+    institutionName: "National Institute of Technology",
+    studentId: "CS24B1044",
+    rollNo: "24",
+    classSemester: "Semester V",
+    session: "2026-2027",
+    courseName: "Distributed Systems",
+    courseCode: "CS-504",
+    facultyName: "Dr. R. Nair",
+    facultyDesignation: "Associate Professor",
+    facultyDepartment: "Dept. of CSE",
+    assignmentTitle: "Raft Consensus Lab",
+    submissionDate: "2026-12-20",
+  });
+  const flat = unifiedDataToFlatValues(unified);
+  assert.equal(flat.studentId, "CS24B1044");
+  assert.equal(flat.rollNo, "24");
+  assert.equal(flat.semester, "Semester V");
+  assert.equal(flat.session, "2026-2027");
+  assert.ok(flat.facultyHtml.includes("Dept. of CSE"));
+  pass("Field mappings keep studentId/rollNo and semester/session distinct and include faculty department");
+
+  // 3. Render all 3 templates with logo + margin padding
+  for (const tpl of DEFAULT_TEMPLATES) {
+    const html = renderTemplateHtml({
+      htmlTemplate: tpl.html_template,
+      formData: flat,
+      logoUrl: "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+    });
+    assert.ok(html.includes("Priya Sharma"), `${tpl.slug} missing student name`);
+    assert.ok(html.includes("Dept. of CSE"), `${tpl.slug} missing faculty department`);
+    assert.ok(html.includes("<img src="), `${tpl.slug} missing logo img`);
+    assert.ok(html.includes("padding: 20mm"), `${tpl.slug} missing inner border padding`);
+  }
+  pass("All 3 templates render HTML with logo, faculty department, and safe margin padding");
+
+  // 4. Profile completion score consistency
+  assert.equal(calculateProfileCompletion({}), 0);
+  assert.equal(
+    calculateProfileCompletion({
+      fullName: "Priya Sharma",
+      institutionName: "NIT",
+      courseDetails: "CSE",
+      academicYear: "2026-2027",
+      studentId: "CS24B1044",
+      enrollmentNo: "ENR-1",
+    }),
+    100
+  );
+  pass("Profile completion helper computes 0% to 100% consistently");
+}
+
+async function runHttpChecks() {
+  const nextDir = path.join(root, ".next");
+  if (!fs.existsSync(nextDir)) {
+    console.log("SKIP: .next build directory not present; skipping HTTP/PDF route checks");
+    return;
+  }
+
+  const port = 3097;
+  const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
+  const server = spawn(process.execPath, [nextBin, "start", "-p", String(port)], {
+    cwd: root,
+    stdio: "pipe",
+  });
+
+  try {
+    let ready = false;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      try {
+        const res = await fetch(`http://localhost:${port}/`);
+        if (res.status === 200) {
+          ready = true;
+          break;
+        }
+      } catch {
+        // Waiting for server startup
+      }
+    }
+    assert.ok(ready, "Built Next.js server did not become ready on port 3097");
+
+    // Public pages & guest routes
+    const home = await fetch(`http://localhost:${port}/`);
+    assert.equal(home.status, 200);
+    const homeHtml = await home.text();
+    assert.ok(homeHtml.includes("Free tools for students"));
+    pass("GET / returns 200 with clean hero");
+
+    for (const route of ["/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
+      const res = await fetch(`http://localhost:${port}${route}`);
+      assert.equal(res.status, 200, `Expected 200 for ${route}`);
+    }
+    pass("Guest & dedicated info routes (/templates, /preview, /about, /contact, /privacy, /terms, /cookies, /support) return 200");
+
+    // Template switching in guest mode
+    for (const [slug, expectedName] of [
+      ["standard-institutional", "Standard Institutional A4"],
+      ["academic-minimal", "Modern Academic Minimal"],
+      ["technical-laboratory", "Technical Laboratory Formal"],
+    ]) {
+      const res = await fetch(`http://localhost:${port}/create?template=${slug}`);
+      assert.equal(res.status, 200, `Guest /create?template=${slug} failed`);
+      const body = await res.text();
+      assert.ok(body.includes(expectedName), `Template ${slug} did not render ${expectedName}`);
+    }
+    pass("Guest /create switches between all 3 templates cleanly");
+
+    // Protected routes redirect unauthenticated users
+    for (const route of ["/dashboard", "/profile", "/settings"]) {
+      const res = await fetch(`http://localhost:${port}${route}`, { redirect: "manual" });
+      assert.equal(res.status, 307, `Expected 307 redirect for ${route}`);
+    }
+    pass("Protected routes (/dashboard, /profile, /settings) redirect unauthenticated requests");
+
+    // Guest stateless PDF render
+    const pdfRes = await fetch(`http://localhost:${port}/api/pdf/render`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        templateId: "academic-minimal",
+        formData: {
+          fullName: "Priya Sharma",
+          institutionName: "National Institute of Technology",
+          subject: "Ethics of Technology",
+          facultyName: "Prof. S. Bose",
+          assignmentTitle: "Smoke Test Essay",
+          submissionType: "Essay",
+          submissionDate: "2026-12-20",
+        },
+      }),
+    });
+    assert.equal(pdfRes.status, 200, "POST /api/pdf/render failed");
+    const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
+    assert.ok(pdfBytes.subarray(0, 5).toString() === "%PDF-", "Response is not a valid PDF");
+    pass(`Guest POST /api/pdf/render returned valid PDF (${pdfBytes.length} bytes)`);
+  } finally {
+    server.kill("SIGKILL");
+  }
+}
+
+(async () => {
+  try {
+    await runUnitChecks();
+    await runHttpChecks();
+    console.log(`\nALL SMOKE TESTS PASSED (${passed} checks)`);
+  } catch (err) {
+    console.error("SMOKE TEST FAILED:", err);
+    process.exitCode = 1;
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+})();

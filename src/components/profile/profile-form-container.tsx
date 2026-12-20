@@ -7,12 +7,15 @@ import { ExtraIdentifiersSection } from "./extra-identifiers-section";
 import { AutofillReadinessGauge } from "./autofill-readiness-gauge";
 import { LiveCoverPreview } from "./live-cover-preview";
 import { saveStudentProfileAction } from "@/actions/profile";
-import type { ProfileFormValues } from "@/lib/validations/profile";
-import { Check, ShieldCheck, AlertCircle } from "lucide-react";
+import {
+  calculateProfileCompletion,
+  type ProfileFormValues,
+} from "@/lib/validations/profile";
+import { Check, AlertCircle } from "lucide-react";
 
 interface ProfileFormContainerProps {
   initialValues: ProfileFormValues;
-  uniqueUserId: string;
+  uniqueUserId?: string;
 }
 
 export function ProfileFormContainer({
@@ -22,23 +25,13 @@ export function ProfileFormContainer({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [values, setValues] = useState<ProfileFormValues>(initialValues);
-  const [uniqueUserId, setUniqueUserId] = useState<string>(initialUniqueUserId);
+  const [uniqueUserId, setUniqueUserId] = useState<string>(initialUniqueUserId || "");
   const [notification, setNotification] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
 
-  // Calculate readiness percentage dynamically based on field completion
-  const calculatePercentage = (): number => {
-    let score = 0;
-    if (values.fullName?.trim()) score += 20;
-    if (values.institutionName?.trim()) score += 20;
-    if (values.courseDetails?.trim()) score += 20;
-    if (values.dob?.trim()) score += 15;
-    if (values.academicYear?.trim()) score += 15;
-    if (values.enrollmentNo?.trim() || values.registrationNo?.trim()) score += 10;
-    return Math.min(score, 100);
-  };
+  const completionPercentage = calculateProfileCompletion(values);
 
   const handleFieldChange = (field: keyof ProfileFormValues, val: string) => {
     setValues((prev) => ({ ...prev, [field]: val }));
@@ -55,7 +48,7 @@ export function ProfileFormContainer({
         }
         setNotification({
           type: "success",
-          message: "Student baseline profile saved successfully.",
+          message: "Profile saved successfully.",
         });
         if (redirectAfter) {
           router.push("/dashboard");
@@ -64,7 +57,7 @@ export function ProfileFormContainer({
       } else {
         setNotification({
           type: "error",
-          message: result.error || "Failed to save profile. Please check the fields.",
+          message: result.error || "Could not save profile right now.",
         });
       }
     });
@@ -72,8 +65,7 @@ export function ProfileFormContainer({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* Left Form Column (7 Cols on large screens) */}
-      <div className="lg:col-span-7 space-y-6">
+      <div className="lg:col-span-7 space-y-6 min-w-0">
         {notification && (
           <div
             className={`p-4 rounded-xl text-sm flex items-center gap-3 border ${
@@ -91,44 +83,25 @@ export function ProfileFormContainer({
           </div>
         )}
 
-        {/* Section 1: Basic Credentials */}
         <BasicCredentialsSection
           values={values}
           onChange={handleFieldChange}
           uniqueUserId={uniqueUserId}
         />
 
-        {/* Section 2: Extra Institutional Identifiers Accordion */}
         <ExtraIdentifiersSection
           values={values}
           onChange={handleFieldChange}
         />
 
-        {/* Section 3: Readiness Gauge & Submit Actions */}
         <AutofillReadinessGauge
-          percentage={calculatePercentage()}
+          percentage={completionPercentage}
           isSaving={isPending}
           onSave={handleSave}
         />
-
-        {/* Bottom Compliance Card per architecture.pdf Page 4 */}
-        <div className="p-4 bg-white border border-slate-200 rounded-xl flex items-center justify-between text-xs text-slate-600 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-accent-purpleLight text-accent-purple flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="font-semibold text-slate-900">Institutional Format Compliance</p>
-              <p className="text-slate-500">
-                Generates standardized cover sheets matching Chicago 17th, APA 7th, and Harvard referencing styles.
-              </p>
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Right Live Preview Column (5 Cols on large screens) */}
-      <div className="lg:col-span-5">
+      <div className="lg:col-span-5 min-w-0">
         <LiveCoverPreview values={values} uniqueUserId={uniqueUserId} />
       </div>
     </div>

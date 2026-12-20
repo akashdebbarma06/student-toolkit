@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import type { TemplateRow, LogoWithSignedUrl } from "@/lib/supabase/types";
 import { UnifiedCoverPageForm } from "@/components/forms/unified-cover-page-form";
 import {
@@ -29,53 +31,107 @@ import {
   Copy,
   Frame,
   AlertCircle,
+  Save,
 } from "lucide-react";
 
 interface CreateCoverPageContainerProps {
   template: TemplateRow;
   initialValues: Record<string, string>;
   availableLogos: LogoWithSignedUrl[];
-  platformUniqueUserId?: string;
   initialLogoId?: string;
   reusedTitle?: string;
+  hasProfileAutofill?: boolean;
 }
 
 export function CreateCoverPageContainer({
   template,
   initialValues,
   availableLogos,
-  platformUniqueUserId = "STU-84920",
   initialLogoId,
   reusedTitle,
+  hasProfileAutofill = false,
 }: CreateCoverPageContainerProps) {
   const router = useRouter();
+  const { status } = useSession();
+  const isAuthenticated = status === "authenticated";
 
-  // Unified normalized data structure for all form sections
+  const templateSlug = resolveTemplateSlug(template.id);
+  const draftStorageKey = `student_toolkit_draft_${templateSlug}`;
+
   const [unifiedData, setUnifiedData] = useState<UnifiedCoverPageData>(() =>
     initialValuesToUnifiedData(initialValues)
   );
 
   const [logos, setLogos] = useState<LogoWithSignedUrl[]>(availableLogos);
   const [selectedLogoId, setSelectedLogoId] = useState<string | null>(
-    initialLogoId !== undefined ? initialLogoId : availableLogos[0]?.id || null
+    initialLogoId !== undefined ? initialLogoId : null
   );
 
-  // Enhanced Margin Controls State
   const [marginOptions, setMarginOptions] = useState<MarginOptions>(DEFAULT_MARGIN_OPTIONS);
-
   const [isSavingDefaults, setIsSavingDefaults] = useState(false);
   const [defaultsMsg, setDefaultsMsg] = useState<string | null>(null);
+  const [defaultsError, setDefaultsError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [autosaveStatus, setAutosaveStatus] = useState<string>("");
 
-  // Scaled responsive preview container measurement
   const previewContainerRef = useRef<HTMLDivElement>(null);
-  const [previewScale, setPreviewScale] = useState<number>(0.5);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
+  const [previewScale, setPreviewScale] = useState<number>(0.48);
+
+  // Restore browser draft on mount (unless reusing a saved cover page)
+  useEffect(() => {
+    if (reusedTitle || typeof window === "undefined") return;
+    try {
+      const saved = localStorage.getItem(draftStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.unifiedData) {
+          setUnifiedData((prev) => ({
+            ...prev,
+            ...parsed.unifiedData,
+            studentDetails: {
+              ...prev.studentDetails,
+              ...parsed.unifiedData.studentDetails,
+              fullName: parsed.unifiedData.studentDetails?.fullName || prev.studentDetails.fullName,
+              institutionName:
+                parsed.unifiedData.studentDetails?.institutionName ||
+                prev.studentDetails.institutionName,
+            },
+          }));
+        }
+        if (parsed?.marginOptions) {
+          setMarginOptions(parsed.marginOptions);
+        }
+        if (parsed?.selectedLogoId !== undefined && initialLogoId === undefined) {
+          setSelectedLogoId(parsed.selectedLogoId);
+        }
+      }
+    } catch {
+      // Ignore corrupt browser draft
+    }
+  }, [draftStorageKey, reusedTitle, initialLogoId]);
+
+  // Autosave draft to browser localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({ unifiedData, marginOptions, selectedLogoId })
+        );
+        setAutosaveStatus("Draft saved in this browser");
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draftStorageKey, unifiedData, marginOptions, selectedLogoId]);
 
   useEffect(() => {
     const updateScale = () => {
       if (previewContainerRef.current) {
         const containerWidth = previewContainerRef.current.clientWidth;
-        // Standard A4 width reference is 794px at 96 DPI
         if (containerWidth > 0) {
           setPreviewScale(containerWidth / 794);
         }
@@ -98,20 +154,19 @@ export function CreateCoverPageContainer({
   const handleUnifiedChange = (updated: UnifiedCoverPageData) => {
     setUnifiedData(updated);
     if (Object.keys(validationErrors).length > 0) {
-      setValidationErrors({});
+      const next = validateUnifiedCoverPageData(updated);
+      setValidationErrors(next.errors);
     }
   };
 
   const selectedLogo = logos.find((l) => l.id === selectedLogoId);
   const selectedLogoUrl = selectedLogo?.signed_url || null;
 
-  // Derive flat key-value pairs from normalized data for consistent template interpolation
   const flatValues = useMemo(
     () => unifiedDataToFlatValues(unifiedData),
     [unifiedData]
   );
 
-  // Generate live interpolated HTML for the sheet preview including margin options
   const livePreviewHtml = renderTemplateHtml({
     htmlTemplate: template.html_template,
     formData: flatValues,
@@ -120,12 +175,10 @@ export function CreateCoverPageContainer({
   });
 
   const handleProceedToPreview = () => {
-    // Validate required fields before proceeding
     const validation = validateUnifiedCoverPageData(unifiedData);
     if (!validation.valid) {
       setValidationErrors(validation.errors);
-      const firstError = Object.values(validation.errors)[0];
-      alert(`Please fill in required fields: ${firstError}`);
+      errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -147,122 +200,130 @@ export function CreateCoverPageContainer({
         })
       );
     }
-    const templateSlug = resolveTemplateSlug(template.id);
     router.push(`/preview?template=${templateSlug}`);
   };
 
   const handleSaveDefaults = async () => {
     setIsSavingDefaults(true);
     setDefaultsMsg(null);
+    setDefaultsError(null);
     try {
       const res = await saveAutofillDefaultsAction(flatValues);
       if (res.success) {
-        setDefaultsMsg("Profile defaults updated! Future cover pages will autofill these values.");
+        setDefaultsMsg("Profile defaults saved to your account.");
         setTimeout(() => setDefaultsMsg(null), 5000);
       } else {
-        alert(res.error || "Failed to update defaults.");
+        setDefaultsError(res.error || "Could not save defaults right now.");
       }
-    } catch (e) {
-      console.error("Save defaults error:", e);
+    } catch {
+      setDefaultsError("Could not save defaults right now.");
     } finally {
       setIsSavingDefaults(false);
     }
   };
 
   const handleResetForm = () => {
-    if (confirm("Reset form back to your initial baseline profile defaults?")) {
-      setUnifiedData(initialValuesToUnifiedData(initialValues));
-      setValidationErrors({});
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(draftStorageKey);
     }
+    setUnifiedData(initialValuesToUnifiedData(initialValues));
+    setValidationErrors({});
+    setAutosaveStatus("Draft reset");
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* Left Column: Unified Form, Logo Selection & Margin Styling (7 cols) */}
-      <div className="lg:col-span-7 space-y-6">
-        {/* Reused Past Cover Page Notification Banner */}
+      {/* Left Column: Form, Logo, Margins */}
+      <div className="lg:col-span-7 space-y-6 min-w-0">
         {reusedTitle && (
-          <div className="p-4 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 flex items-center justify-between shadow-xs">
+          <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 text-sm text-indigo-950 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <Copy className="w-4 h-4 text-purple-600 shrink-0" />
+              <Copy className="w-4 h-4 text-indigo-600 shrink-0" />
               <span>
-                Duplicating past submission: <strong>&ldquo;{reusedTitle}&rdquo;</strong>. Edit any
-                field below.
+                Duplicating: <strong>&ldquo;{reusedTitle}&rdquo;</strong>
               </span>
             </div>
             <button
               type="button"
               onClick={handleResetForm}
-              className="text-purple-700 hover:text-purple-900 font-semibold underline shrink-0 ml-3"
+              className="text-indigo-700 hover:underline font-semibold text-xs"
             >
-              Reset to Base Profile
+              Reset Form
             </button>
           </div>
         )}
 
-        {/* Defaults Saved Confirmation Banner */}
         {defaultsMsg && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2.5 shadow-xs animate-in fade-in duration-200">
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{defaultsMsg}</span>
           </div>
         )}
 
-        {/* Validation Errors Alert Banner */}
+        {defaultsError && (
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{defaultsError}</span>
+          </div>
+        )}
+
         {Object.keys(validationErrors).length > 0 && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 flex items-start gap-3 shadow-xs animate-in fade-in duration-200">
+          <div
+            ref={errorBannerRef}
+            className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-900 flex items-start gap-3"
+          >
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-red-950">Incomplete Required Fields</p>
-              <p className="text-red-700 text-[11px] mt-0.5">
-                Please complete all required fields marked with an asterisk (*) to ensure your document conforms to institutional guidelines.
+              <p className="font-semibold">Please complete the highlighted required fields</p>
+              <p className="text-red-700 text-xs mt-0.5">
+                {Object.values(validationErrors).length} required field
+                {Object.values(validationErrors).length === 1 ? "" : "s"} missing below.
               </p>
             </div>
           </div>
         )}
 
-        {/* Template Identity Banner & Autofill Action Toolbar */}
-        <div className="p-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-crimson-50 text-crimson-brand flex items-center justify-center font-bold text-sm">
-              <AppLogo size="sm" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Active Template
+        {/* Active Template Toolbar */}
+        <div className="p-4 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <AppLogo size="sm" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-slate-500">
+                Active Template {hasProfileAutofill ? "• Profile Autofilled" : ""}
               </p>
-              <h2 className="text-base font-bold text-slate-900">{template.name}</h2>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                {template.name}
+              </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-center">
-            {/* Save Defaults Button */}
-            <button
-              type="button"
-              onClick={handleSaveDefaults}
-              disabled={isSavingDefaults}
-              title="Save current roll number, department, and faculty as your profile defaults"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-all shadow-xs disabled:opacity-50"
-            >
-              {isSavingDefaults ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-crimson-brand" />
-              ) : (
-                <BookmarkCheck className="w-3.5 h-3.5 text-crimson-brand" />
-              )}
-              <span>Save as Defaults</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleSaveDefaults}
+                disabled={isSavingDefaults}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                {isSavingDefaults ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                ) : (
+                  <BookmarkCheck className="w-3.5 h-3.5 text-indigo-600" />
+                )}
+                <span>Save Defaults</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => router.push("/templates")}
-              className="text-xs font-semibold text-crimson-brand hover:underline px-2 py-1"
+            <Link
+              href="/templates"
+              className="inline-flex items-center px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors"
             >
               Change Template
-            </button>
+            </Link>
           </div>
         </div>
 
-        {/* Institution Logo Selector & Uploader Component */}
+        {/* Logo Picker */}
         <LogoPicker
           availableLogos={logos}
           selectedLogoId={selectedLogoId}
@@ -270,12 +331,12 @@ export function CreateCoverPageContainer({
           onLogosUpdated={(updated) => setLogos(updated)}
         />
 
-        {/* Enhanced Margin & Academic Border Controls */}
+        {/* Page Border Controls */}
         <div className="academic-card p-5 bg-white space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Frame className="w-4 h-4 text-crimson-brand" />
-              <h3 className="text-sm font-bold text-slate-900">Institutional Margins &amp; Page Borders</h3>
+              <Frame className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-sm font-bold text-slate-900">Page Border</h3>
             </div>
             <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
               <input
@@ -284,22 +345,21 @@ export function CreateCoverPageContainer({
                 onChange={(e) =>
                   setMarginOptions((prev) => ({ ...prev, enabled: e.target.checked }))
                 }
-                className="rounded text-crimson-brand focus:ring-crimson-brand/20 w-4 h-4"
+                className="rounded text-indigo-600 focus:ring-indigo-500/20 w-4 h-4"
               />
               <span className={marginOptions.enabled ? "text-slate-900" : "text-slate-400"}>
-                {marginOptions.enabled ? "Margins Active" : "No Borders"}
+                {marginOptions.enabled ? "Border On" : "No Border"}
               </span>
             </label>
           </div>
 
           {marginOptions.enabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 animate-in fade-in duration-150">
-              {/* Border Line Style */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Border Style
+                  Style
                 </label>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
                   {(["single", "double", "triple"] as MarginStyle[]).map((style) => (
                     <button
                       key={style}
@@ -317,12 +377,11 @@ export function CreateCoverPageContainer({
                 </div>
               </div>
 
-              {/* Border Thickness */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Line Thickness
+                  Thickness
                 </label>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
                   {(["narrow", "medium", "bold"] as MarginThickness[]).map((thk) => (
                     <button
                       key={thk}
@@ -340,17 +399,16 @@ export function CreateCoverPageContainer({
                 </div>
               </div>
 
-              {/* Border Accent Color */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Frame Color
+                  Color
                 </label>
-                <div className="flex items-center gap-2 pt-0.5">
+                <div className="flex items-center gap-2 pt-1">
                   {[
-                    { label: "Crimson", hex: "#800020" },
-                    { label: "Navy", hex: "#1e3a8a" },
                     { label: "Slate", hex: "#334155" },
-                    { label: "Classic Black", hex: "#111827" },
+                    { label: "Indigo", hex: "#4f46e5" },
+                    { label: "Navy", hex: "#1e3a8a" },
+                    { label: "Black", hex: "#111827" },
                   ].map((c) => (
                     <button
                       key={c.hex}
@@ -359,7 +417,7 @@ export function CreateCoverPageContainer({
                       onClick={() => setMarginOptions((prev) => ({ ...prev, color: c.hex }))}
                       className={`w-7 h-7 rounded-full border-2 transition-transform ${
                         marginOptions.color === c.hex
-                          ? "border-crimson-brand ring-2 ring-crimson-brand/30 scale-110"
+                          ? "border-indigo-600 ring-2 ring-indigo-600/30 scale-110"
                           : "border-transparent hover:scale-105"
                       }`}
                       style={{ backgroundColor: c.hex }}
@@ -371,31 +429,45 @@ export function CreateCoverPageContainer({
           )}
         </div>
 
-        {/* Refined Unified 5-Section Cover Page Form */}
+        {/* Cover Page Form */}
         <UnifiedCoverPageForm
           data={unifiedData}
           onChange={handleUnifiedChange}
           errors={validationErrors}
         />
+
+        {autosaveStatus && (
+          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+            <span className="inline-flex items-center gap-1.5">
+              <Save className="w-3.5 h-3.5 text-slate-400" />
+              {autosaveStatus}
+            </span>
+            <button
+              type="button"
+              onClick={handleResetForm}
+              className="text-slate-500 hover:text-slate-800 underline"
+            >
+              Clear draft
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Right Column: Live Synchronized A4 Sheet Preview (5 cols) */}
-      <div className="lg:col-span-5 space-y-4 sticky top-6">
+      {/* Right Column: Live Preview */}
+      <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-6 min-w-0">
         <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-          <span className="flex items-center gap-1.5 text-crimson-brand">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-crimson-brand opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-crimson-brand"></span>
-            </span>
-            Real-Time Sheet Preview
+          <span className="flex items-center gap-1.5 text-indigo-600">
+            <span className="w-2 h-2 rounded-full bg-indigo-600" />
+            Live Sheet Preview
           </span>
-          <span className="font-mono text-slate-500 text-[11px]">ISO 216 / A4 (210×297mm)</span>
+          <span className="font-mono text-slate-500">
+            {template.id === "22222222-2222-2222-2222-222222222222" ? "US Letter" : "A4"}
+          </span>
         </div>
 
-        {/* Scaled Responsive A4 Document Container (Never Clips Content) */}
         <div
           ref={previewContainerRef}
-          className="w-full bg-white rounded-xl border border-slate-300 shadow-xl overflow-hidden aspect-[1/1.414] relative"
+          className="w-full bg-white rounded-xl border border-slate-300 shadow-lg overflow-hidden aspect-[1/1.414] relative"
         >
           <div
             style={{
@@ -415,24 +487,12 @@ export function CreateCoverPageContainer({
           </div>
         </div>
 
-        {/* Compliance Note */}
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-slate-900">Registrar Guideline Verified</p>
-            <p className="text-slate-500 text-[11px] mt-0.5">
-              Calibrated for standard institutional binding tolerances. All student, instructor, and evaluation blocks rendered at scale.
-            </p>
-          </div>
-        </div>
-
-        {/* Proceed Action Button */}
         <button
           type="button"
           onClick={handleProceedToPreview}
-          className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-crimson-brand text-white text-sm font-semibold hover:bg-crimson-hover shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-crimson-brand/30"
+          className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         >
-          <span>Proceed to PDF Preview &amp; Export</span>
+          <span>Preview &amp; Download PDF</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

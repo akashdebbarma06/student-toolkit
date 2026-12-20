@@ -8,110 +8,168 @@ import {
   LayoutGrid,
   FilePlus,
   BookOpen,
+  Eye,
   UserCircle,
-  ShieldCheck,
-  ChevronRight,
+  Settings,
+  X,
+  LogIn,
 } from "lucide-react";
 
 interface SidebarProps {
-  studentId?: string;
+  uniqueUserId?: string;
+  isAuthenticated?: boolean;
+  onNavigate?: () => void;
+  showCloseButton?: boolean;
+  onClose?: () => void;
 }
 
-export function Sidebar({ studentId = "STU-84920" }: SidebarProps) {
+export function Sidebar({
+  uniqueUserId,
+  isAuthenticated = false,
+  onNavigate,
+  showCloseButton = false,
+  onClose,
+}: SidebarProps) {
   const pathname = usePathname();
 
-  const navigation = [
+  const groups = [
     {
-      name: "Dashboard",
-      href: "/dashboard",
-      icon: LayoutGrid,
-      active: pathname === "/dashboard",
+      label: "Tools",
+      items: [
+        {
+          name: "Cover Page Maker",
+          href: "/create",
+          icon: FilePlus,
+          active: pathname.startsWith("/create"),
+        },
+        {
+          name: "Templates",
+          href: "/templates",
+          icon: BookOpen,
+          active: pathname.startsWith("/templates"),
+        },
+      ],
     },
     {
-      name: "Create Cover Page",
-      href: "/create",
-      icon: FilePlus,
-      active: pathname.startsWith("/create"),
+      label: "My Work",
+      items: [
+        {
+          name: "Dashboard",
+          href: "/dashboard",
+          icon: LayoutGrid,
+          active: pathname === "/dashboard",
+        },
+        {
+          name: "Preview & PDF",
+          href: "/preview",
+          icon: Eye,
+          active: pathname.startsWith("/preview"),
+        },
+      ],
     },
     {
-      name: "Templates",
-      href: "/templates",
-      icon: BookOpen,
-      active: pathname.startsWith("/templates"),
-    },
-    {
-      name: "Profile",
-      href: "/profile",
-      icon: UserCircle,
-      active: pathname.startsWith("/profile"),
+      label: "Account",
+      items: [
+        {
+          name: "Profile",
+          href: "/profile",
+          icon: UserCircle,
+          active: pathname.startsWith("/profile"),
+        },
+        {
+          name: "Settings",
+          href: "/settings",
+          icon: Settings,
+          active: pathname.startsWith("/settings"),
+        },
+      ],
     },
   ];
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between min-h-screen shrink-0">
+    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between h-full min-h-screen shrink-0">
       <div>
-        {/* Brand Header */}
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-3">
+        <div className="h-16 px-5 border-b border-slate-100 flex items-center justify-between">
+          <Link
+            href="/"
+            onClick={onNavigate}
+            className="flex items-center gap-2.5 min-w-0"
+          >
             <AppLogo size="sm" />
-            <div>
-              <span className="font-bold text-slate-900 tracking-tight text-base">
-                Cover Maker
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-500 font-medium">
-                  Academic Edition
-                </span>
-                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono font-medium">
-                  2025
-                </span>
-              </div>
-            </div>
+            <span className="font-bold text-slate-900 tracking-tight text-base truncate">
+              Student Toolkit
+            </span>
           </Link>
+
+          {showCloseButton && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close navigation menu"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
-        {/* Navigation Items */}
-        <nav className="p-4 space-y-1.5">
-          {navigation.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  item.active
-                    ? "bg-crimson-brand text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon
-                    className={`w-4 h-4 ${
-                      item.active ? "text-white" : "text-slate-500"
+        <nav className="p-4 space-y-5" aria-label="Workspace navigation">
+          {groups.map((group) => (
+            <div key={group.label} className="space-y-1">
+              <p className="px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                {group.label}
+              </p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      item.active
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                     }`}
-                  />
-                  <span>{item.name}</span>
-                </div>
-                {item.active && <ChevronRight className="w-4 h-4 opacity-80" />}
-              </Link>
-            );
-          })}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        item.active ? "text-white" : "text-slate-500"
+                      }`}
+                    />
+                    <span>{item.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
-      {/* Bottom Verified Student Badge per architecture.pdf */}
       <div className="p-4 m-4 rounded-xl bg-slate-50 border border-slate-200">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-accent-purpleLight flex items-center justify-center text-accent-purple">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-slate-700">Verified Student</p>
-            <p className="text-xs font-mono font-bold text-accent-purple tracking-wide">
-              {studentId}
+        {isAuthenticated ? (
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-slate-500">Account</p>
+            <p className="text-xs font-mono font-semibold text-indigo-700 break-all">
+              {uniqueUserId ? `ID: ${uniqueUserId}` : "Signed in"}
             </p>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-800">Guest Mode</p>
+            <p className="text-xs text-slate-500">
+              Sign in only if you want to save your profile or history.
+            </p>
+            <Link
+              href="/auth/signin"
+              onClick={onNavigate}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign in</span>
+            </Link>
+          </div>
+        )}
       </div>
     </aside>
   );

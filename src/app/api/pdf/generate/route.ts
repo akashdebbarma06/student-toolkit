@@ -18,10 +18,12 @@ export async function POST(req: Request) {
       templateId: body.templateId,
       formData: body.formData,
       logoId: body.logoId || null,
+      logoUrl: body.logoUrl || null,
+      marginOptions: body.marginOptions,
     });
 
     if (!result.success) {
-      return NextResponse.json(result, { status: 500 });
+      return NextResponse.json(result, { status: 422 });
     }
 
     return NextResponse.json(result);
