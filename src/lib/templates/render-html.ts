@@ -1,3 +1,5 @@
+import { printableAssignment } from "./institutional";
+
 /**
  * Escapes HTML characters to prevent XSS / HTML injection during template interpolation.
  */
@@ -132,6 +134,23 @@ export function renderTemplateHtml({
   logoUrl,
   marginOptions = DEFAULT_MARGIN_OPTIONS,
 }: RenderTemplateOptions): string {
+  // Assignment sheets own their typography and page boundaries. Ignore saved
+  // generic borders and never inject preformatted faculty markup here.
+  if (htmlTemplate.includes("data-assignment=")) {
+    const fields = printableAssignment(formData);
+    // Leave more space for wrapped names, course titles and identifiers.
+    const longFields = ["studentName", "studentId", "tuRollNo", "tuRegistrationNo", "course",
+      "courseTitle", "courseCode", "facultyName", "facultyDesignation", "facultyDepartmentLine", "department"];
+    const layout = longFields.some((key) => fields[key]?.length > 45)
+      ? htmlTemplate.replace("<body>", '<body class="compact">') : htmlTemplate;
+    return layout.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+      if (key === "logoHtml") {
+        return logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="logo" alt="Institution logo">` : "";
+      }
+      return escapeHtml(fields[key] || "");
+    });
+  }
+
   let output = htmlTemplate;
 
   // 1. Handle logo HTML insertion (omit placeholder block when no logo is chosen)

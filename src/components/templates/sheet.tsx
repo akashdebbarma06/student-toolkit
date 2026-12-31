@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getFallbackTemplateByIdOrSlug } from "@/lib/templates/defaults";
+import { isInstitutional } from "@/lib/templates/institutional";
 import { renderTemplateHtml } from "@/lib/templates/render-html";
-import { BUILTIN_SYSTEM_LOGOS } from "@/lib/templates/system-logos";
+import { BUILTIN_SYSTEM_LOGOS, TCEA_SAMPLE } from "@/lib/templates/system-logos";
 
 interface SheetProps {
   html: string;
@@ -34,22 +35,31 @@ export function Sheet({ html, title, letter }: SheetProps) {
 
 export function TemplateSample({ id }: { id: string }) {
   const template = getFallbackTemplateByIdOrSlug(id);
+  const assignment = isInstitutional(template.slug);
   const html = renderTemplateHtml({
     htmlTemplate: template.html_template,
     formData: {
       institutionName: template.sampleInstitution,
-      department: "Department of Computer Science",
+      department: assignment ? "Computer Science" : "Department of Computer Science",
       assignmentTitle: template.sampleTitle,
       fullName: "Student Name",
       studentId: "Student ID",
       subject: "Course Name",
       submissionType: template.slug === "technical-laboratory" ? "Lab Report" : "Assignment",
       facultyHtml: "Faculty Name",
-      submissionDate: "Submission Date",
-      semester: "Semester",
+      facultyName: "Faculty Name",
+      facultyDesignation: "Assistant Professor",
+      facultyDepartment: "Computer Science",
+      courseTitle: template.sampleTitle,
+      courseCode: "Course code",
+      tuRollNo: "Roll number",
+      tuRegistrationNo: "Registration number",
+      submissionDate: assignment ? "" : "Submission Date",
+      semester: assignment ? "5" : "Semester",
       session: "Academic Year",
     },
-    logoUrl: BUILTIN_SYSTEM_LOGOS[0].signed_url,
+    logoUrl: template.slug === "tcea" ? TCEA_SAMPLE.signed_url
+      : template.slug === "tripura-university" ? null : BUILTIN_SYSTEM_LOGOS[0].signed_url,
   });
   return (
     <div className="bg-slate-50 p-4 rounded-lg">

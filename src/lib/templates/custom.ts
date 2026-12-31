@@ -25,7 +25,7 @@ export const customSchema = z.object({
       fullName: field, institutionName: field, studentId: field, rollNo: optional,
       enrollmentId: optional, registrationNo: optional, department: optional, classSemester: field,
     }).strict(),
-    courseDetails: z.object({ courseName: field, courseCode: optional }).strict(),
+    courseDetails: z.object({ courseName: field, courseCode: optional, course: optional }).strict(),
     facultyDetails: z.array(z.object({
       id: field, name: field, department: optional, designation: optional,
     }).strict()).min(1).max(10),

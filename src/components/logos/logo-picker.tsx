@@ -49,12 +49,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export function LogoPicker({
-  availableLogos: initialLogos,
+  availableLogos: logos,
   selectedLogoId,
   onSelectLogo,
   onLogosUpdated,
 }: LogoPickerProps) {
-  const [logos, setLogos] = useState<LogoWithSignedUrl[]>(initialLogos);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null);
@@ -117,7 +116,6 @@ export function LogoPicker({
       signed_url: dataUrl,
     };
     const updated = [localLogo, ...logos];
-    setLogos(updated);
     onLogosUpdated?.(updated);
     onSelectLogo(localLogo.id, localLogo);
   };
@@ -153,7 +151,6 @@ export function LogoPicker({
 
     if (logo.id.startsWith("local-")) {
       const filtered = logos.filter((l) => l.id !== logo.id);
-      setLogos(filtered);
       onLogosUpdated?.(filtered);
       if (selectedLogoId === logo.id) onSelectLogo(null, null);
       return;
@@ -164,7 +161,6 @@ export function LogoPicker({
       const res = await deleteStudentLogoAction(logo.id);
       if (res.success) {
         const filtered = logos.filter((l) => l.id !== logo.id);
-        setLogos(filtered);
         onLogosUpdated?.(filtered);
         if (selectedLogoId === logo.id) onSelectLogo(null, null);
       } else {
@@ -186,7 +182,7 @@ export function LogoPicker({
             <span>Institution Logo / Crest</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Optional crest shown at the top of your cover page.
+            Choose a crest for this cover or add your own image.
           </p>
         </div>
 

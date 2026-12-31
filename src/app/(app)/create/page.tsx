@@ -9,12 +9,13 @@ import {
   getCoverPageById,
   isValidUuid,
 } from "@/lib/supabase/queries";
+import { isInstitutional } from "@/lib/templates/institutional";
 import { mergeProfileWithSchema } from "@/lib/templates/merge";
 import {
   getFallbackTemplateByIdOrSlug,
   toTemplateRow,
 } from "@/lib/templates/defaults";
-import { BUILTIN_SYSTEM_LOGOS } from "@/lib/templates/system-logos";
+import { BUILTIN_SYSTEM_LOGOS, TCEA_SAMPLE } from "@/lib/templates/system-logos";
 import { tools, toolMetadata } from "@/lib/tools";
 import { CreateCoverPageContainer } from "@/components/cover-page/create-cover-page-container";
 import type {
@@ -79,10 +80,11 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
     // Keep the local editor available if profile storage is offline.
   }
 
-  const resolvedTemplate = toTemplateRow(
-    getFallbackTemplateByIdOrSlug(searchParams.template || reusedCover?.template_id)
-  );
-  availableLogos = [...BUILTIN_SYSTEM_LOGOS, ...availableLogos];
+  const definition = getFallbackTemplateByIdOrSlug(searchParams.template || reusedCover?.template_id);
+  const resolvedTemplate = toTemplateRow(definition);
+  const isTcea = definition.slug === "tcea";
+  const builtins = BUILTIN_SYSTEM_LOGOS.filter((logo) => logo.id !== TCEA_SAMPLE.id);
+  availableLogos = [...(isTcea ? [TCEA_SAMPLE] : []), ...builtins, ...availableLogos];
 
   const fieldSchema =
     (resolvedTemplate.field_schema as unknown as TemplateFieldSchema[]) || [];
@@ -95,6 +97,13 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
   const initialValues = {
     ...profileDefaults,
     ...reusedValues,
+    // Old saved covers used the generic subject and university ID keys.
+    ...(reusedCover && isInstitutional(definition.slug) ? {
+      courseTitle: reusedValues.courseTitle ?? reusedValues.courseName ?? reusedValues.subject ?? profileDefaults.courseTitle,
+      courseCode: reusedValues.courseCode ?? reusedValues.subjectCode ?? profileDefaults.courseCode,
+      tuRollNo: reusedValues.tuRollNo ?? reusedValues.rollNo ?? profileDefaults.tuRollNo,
+      tuRegistrationNo: reusedValues.tuRegistrationNo ?? reusedValues.registrationNo ?? profileDefaults.tuRegistrationNo,
+    } : {}),
   };
 
   const hasProfileAutofill = Boolean(
@@ -138,7 +147,8 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
         initialValues={initialValues}
         availableLogos={availableLogos}
         initialLogoId={reusedCover?.logo_id || undefined}
-        reusedTitle={reusedValues.assignmentTitle}
+        defaultLogoId={isTcea ? TCEA_SAMPLE.id : undefined}
+        reusedTitle={reusedCover ? reusedValues.assignmentTitle || reusedValues.courseTitle || resolvedTemplate.name : undefined}
         hasProfileAutofill={hasProfileAutofill}
       />
     </div>

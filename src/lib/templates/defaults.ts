@@ -1,5 +1,8 @@
 import type { Json, TemplateFieldSchema, TemplateRow } from "@/lib/supabase/types";
 
+import { assignmentFields, TCEA_NAME } from "./institutional";
+import { tceaLayout, tripuraLayout } from "./assignment-layouts";
+
 export type TemplateCategory =
   | "Engineering & Tech"
   | "Humanities & Essays"
@@ -542,54 +545,36 @@ const baseTemplates: TemplateDefinition[] = [
   },
 ];
 
-// Share the complete academic schema. Only app-owned CSS and markup enter these layouts.
-function institutionTemplate(
-  id: string, slug: string, name: string, institution: string,
-  description: string, sampleTitle: string, css: string
-): TemplateDefinition {
-  const standard = baseTemplates[0];
-  return {
-    ...standard, id, slug, name, description, sampleTitle,
-    sampleInstitution: institution,
-    preview_image_url: null,
-    field_schema: standard.field_schema.map((field) => field.name === "institutionName"
-      ? { ...field, defaultValue: institution } : field),
-    html_template: standard.html_template.replace("</style>", css + "</style>"),
-  };
-}
-
 export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
   ...baseTemplates,
-  institutionTemplate(
-    "44444444-4444-4444-8444-444444444444", "tcea", "TCEA Engineering A4",
-    "Techno College of Engineering Agartala",
-    "An editable Techno College of Engineering Agartala layout with a navy heading and paired signature lines.",
-    "Computer Networks Laboratory",
-    `
-    body { font-family: Arial, sans-serif; }
-    .header { border-block: 3px solid #172554; padding: 18px 0; }
-    .inst, .label { color: #172554; }
-    .sub-type { align-self: center; color: white; background: #172554; padding: 8px 20px; }
-    .title { text-transform: uppercase; }
-    .course-box { border-left: 4px solid #172554; padding: 12px; background: #f1f5f9; }
-    .grid { border-top: 2px solid #172554; }
-    `
-  ),
-  institutionTemplate(
-    "55555555-5555-4555-8555-555555555555", "tripura-university", "Tripura University A4",
-    "Tripura University",
-    "An editable university cover with a centred title, maroon rules and stacked submission details.",
-    "Regional Literature and Society",
-    `
-    .header { border-bottom: 4px double #881337; padding: 18px 0; }
-    .inst, .sub-type, .label { color: #881337; letter-spacing: 2px; }
-    .title-box { margin: 18px auto; padding: 20px; border-block: 1px solid #881337; }
-    .course-box { margin-bottom: 18px; }
-    .grid { display: block; text-align: center; border: none; padding: 0; font-family: Georgia, serif; }
-    .col, .col-right { text-align: center; width: 100%; margin: 16px 0; }
-    .footer { border-top: 4px double #881337; margin-top: 12px; }
-    `
-  ),
+  {
+    id: "44444444-4444-4444-8444-444444444444",
+    slug: "tcea",
+    name: "TCEA Engineering A4",
+    category: "Engineering & Tech",
+    formatBadge: "A4",
+    description: "A borderless Techno College of Engineering Agartala assignment with course details, a centred crest and T.U. identifiers.",
+    sampleInstitution: TCEA_NAME,
+    sampleTitle: "Professional Practice, Law and Ethics",
+    created_at: "2026-12-31T00:00:00.000Z",
+    preview_image_url: null,
+    field_schema: assignmentFields,
+    html_template: tceaLayout,
+  },
+  {
+    id: "55555555-5555-4555-8555-555555555555",
+    slug: "tripura-university",
+    name: "Tripura University A4",
+    category: "Humanities & Essays",
+    formatBadge: "A4",
+    description: "A university assignment with a maroon department heading, faculty and student sections and T.U. identifiers.",
+    sampleInstitution: "Tripura University",
+    sampleTitle: "Regional Literature and Society",
+    created_at: "2026-12-31T00:00:00.000Z",
+    preview_image_url: null,
+    field_schema: assignmentFields,
+    html_template: tripuraLayout,
+  },
 ];
 
 export function getFallbackTemplateByIdOrSlug(idOrSlug?: string | null): TemplateDefinition {

@@ -22,6 +22,7 @@ import {
 import { Sheet } from "@/components/templates/sheet";
 import { getFallbackTemplateByIdOrSlug } from "@/lib/templates/defaults";
 import { BUILTIN_SYSTEM_LOGOS } from "@/lib/templates/system-logos";
+import { isInstitutional } from "@/lib/templates/institutional";
 import { resolveTemplateSlug } from "@/lib/templates/slugs";
 import { renderHtmlToPdfBlobInBrowser } from "@/lib/pdf/client-pdf";
 
@@ -103,7 +104,7 @@ export default function DocumentPreviewPage() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const rawTitle = draft.formData.assignmentTitle || draft.templateName || "cover-page";
+    const rawTitle = draft.formData.courseTitle || draft.formData.assignmentTitle || draft.templateName || "cover-page";
     const safeName =
       rawTitle
         .toLowerCase()
@@ -312,104 +313,106 @@ export default function DocumentPreviewPage() {
 
           {/* Right Sidebar */}
           <div className="lg:col-span-4 space-y-5 min-w-0">
-            <div className="academic-card p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Frame className="w-4 h-4 text-indigo-600" />
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Page Border
-                  </h3>
+            {!isInstitutional(templateSlug) && (
+              <div className="academic-card p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Frame className="w-4 h-4 text-indigo-600" />
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Page Border
+                    </h3>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={marginOptions.enabled}
+                      onChange={(e) =>
+                        updateMargins({ ...marginOptions, enabled: e.target.checked })
+                      }
+                      className="rounded text-indigo-600 focus:ring-indigo-500/20 w-4 h-4"
+                    />
+                    <span className={marginOptions.enabled ? "text-slate-900" : "text-slate-400"}>
+                      {marginOptions.enabled ? "On" : "Off"}
+                    </span>
+                  </label>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={marginOptions.enabled}
-                    onChange={(e) =>
-                      updateMargins({ ...marginOptions, enabled: e.target.checked })
-                    }
-                    className="rounded text-indigo-600 focus:ring-indigo-500/20 w-4 h-4"
-                  />
-                  <span className={marginOptions.enabled ? "text-slate-900" : "text-slate-400"}>
-                    {marginOptions.enabled ? "On" : "Off"}
-                  </span>
-                </label>
+
+                {marginOptions.enabled && (
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Line Style
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                        {(["single", "double", "triple"] as MarginStyle[]).map((style) => (
+                          <button
+                            key={style}
+                            type="button"
+                            onClick={() => updateMargins({ ...marginOptions, style })}
+                            className={`py-1.5 px-2 rounded-md capitalize transition-all ${
+                              marginOptions.style === style
+                                ? "bg-white text-slate-900 font-bold shadow-xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            {style}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Thickness
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                        {(["narrow", "medium", "bold"] as MarginThickness[]).map((thk) => (
+                          <button
+                            key={thk}
+                            type="button"
+                            onClick={() => updateMargins({ ...marginOptions, thickness: thk })}
+                            className={`py-1.5 px-2 rounded-md capitalize transition-all ${
+                              marginOptions.thickness === thk
+                                ? "bg-white text-slate-900 font-bold shadow-xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            {thk}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Color
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {[
+                          { label: "Slate", hex: "#334155" },
+                          { label: "Indigo", hex: "#4f46e5" },
+                          { label: "Navy", hex: "#1e3a8a" },
+                          { label: "Black", hex: "#111827" },
+                        ].map((c) => (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            title={c.label}
+                            onClick={() => updateMargins({ ...marginOptions, color: c.hex })}
+                            className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                              marginOptions.color === c.hex
+                                ? "border-indigo-600 ring-2 ring-indigo-600/30 scale-110"
+                                : "border-transparent hover:scale-105"
+                            }`}
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-
-              {marginOptions.enabled && (
-                <div className="space-y-3 pt-1">
-                  <div>
-                    <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Line Style
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
-                      {(["single", "double", "triple"] as MarginStyle[]).map((style) => (
-                        <button
-                          key={style}
-                          type="button"
-                          onClick={() => updateMargins({ ...marginOptions, style })}
-                          className={`py-1.5 px-2 rounded-md capitalize transition-all ${
-                            marginOptions.style === style
-                              ? "bg-white text-slate-900 font-bold shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          {style}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Thickness
-                    </span>
-                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
-                      {(["narrow", "medium", "bold"] as MarginThickness[]).map((thk) => (
-                        <button
-                          key={thk}
-                          type="button"
-                          onClick={() => updateMargins({ ...marginOptions, thickness: thk })}
-                          className={`py-1.5 px-2 rounded-md capitalize transition-all ${
-                            marginOptions.thickness === thk
-                              ? "bg-white text-slate-900 font-bold shadow-xs"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          {thk}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Color
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {[
-                        { label: "Slate", hex: "#334155" },
-                        { label: "Indigo", hex: "#4f46e5" },
-                        { label: "Navy", hex: "#1e3a8a" },
-                        { label: "Black", hex: "#111827" },
-                      ].map((c) => (
-                        <button
-                          key={c.hex}
-                          type="button"
-                          title={c.label}
-                          onClick={() => updateMargins({ ...marginOptions, color: c.hex })}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                            marginOptions.color === c.hex
-                              ? "border-indigo-600 ring-2 ring-indigo-600/30 scale-110"
-                              : "border-transparent hover:scale-105"
-                          }`}
-                          style={{ backgroundColor: c.hex }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
 
             <div className="academic-card p-5 space-y-3">
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">

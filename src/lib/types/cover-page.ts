@@ -20,6 +20,7 @@ export interface StudentDetails {
 
 export interface CourseDetails {
   courseName: string;
+  course?: string;
   courseCode?: string;
 }
 
@@ -88,7 +89,8 @@ export function getCurrentAcademicYear(date = new Date()): string {
  * Initializes a structured UnifiedCoverPageData object from incoming flat key-value pairs.
  */
 export function initialValuesToUnifiedData(
-  initial: Record<string, string>
+  initial: Record<string, string>,
+  assignment = false
 ): UnifiedCoverPageData {
   const today = new Date().toISOString().split("T")[0];
 
@@ -98,7 +100,7 @@ export function initialValuesToUnifiedData(
     facultyList.push({
       id: "fac-1",
       name: primaryFacultyName,
-      department: initial.facultyDepartment || initial.department || "",
+      department: initial.facultyDepartment || (assignment ? "" : initial.department) || "",
       designation: initial.facultyDesignation || "Assistant Professor",
     });
   } else {
@@ -138,21 +140,22 @@ export function initialValuesToUnifiedData(
       fullName: initial.fullName || initial.studentName || "",
       institutionName: initial.institutionName || initial.institution || "",
       studentId: initial.studentId || "",
-      rollNo: initial.rollNo || "",
+      rollNo: initial.tuRollNo || initial.rollNo || "",
       enrollmentId: initial.enrollmentId || initial.enrollmentNo || "",
-      registrationNo: initial.registrationNo || "",
+      registrationNo: initial.tuRegistrationNo || initial.registrationNo || "",
       department: initial.department || initial.departmentCode || initial.branch || "",
       classSemester: initial.classSemester || initial.semester || "",
     },
     courseDetails: {
-      courseName: initial.courseName || initial.subject || "",
+      courseName: initial.courseTitle || initial.courseName || initial.subject || "",
+      ...(assignment ? { course: initial.course } : {}),
       courseCode: initial.courseCode || initial.subjectCode || "",
     },
     facultyDetails: facultyList,
     submissionDetails: {
       submissionType: subType,
       session: initial.session || initial.academicYear || getCurrentAcademicYear(),
-      submissionDate: initial.submissionDate || today,
+      submissionDate: initial.submissionDate || (assignment ? "" : today),
     },
     additionalDetails: {
       assignmentTitle:

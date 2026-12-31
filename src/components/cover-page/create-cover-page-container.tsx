@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import type { TemplateRow, LogoWithSignedUrl } from "@/lib/supabase/types";
+import { AssignmentForm } from "@/components/forms/assignment-form";
+import { assignmentValues, isInstitutional, validateAssignment } from "@/lib/templates/institutional";
+import { TCEA_SAMPLE } from "@/lib/templates/system-logos";
 import { UnifiedCoverPageForm } from "@/components/forms/unified-cover-page-form";
 import {
   initialValuesToUnifiedData,
@@ -44,6 +47,7 @@ interface CreateCoverPageContainerProps {
   initialValues: Record<string, string>;
   availableLogos: LogoWithSignedUrl[];
   initialLogoId?: string;
+  defaultLogoId?: string;
   reusedTitle?: string;
   hasProfileAutofill?: boolean;
 }
@@ -55,6 +59,7 @@ export function CreateCoverPageContainer({
   initialValues,
   availableLogos,
   initialLogoId,
+  defaultLogoId,
   reusedTitle,
   hasProfileAutofill = false,
 }: CreateCoverPageContainerProps) {
@@ -63,15 +68,17 @@ export function CreateCoverPageContainer({
   const isAuthenticated = status === "authenticated";
 
   const templateSlug = resolveTemplateSlug(template.id);
+  const assignment = isInstitutional(templateSlug);
+  const validate = assignment ? validateAssignment : validateUnifiedCoverPageData;
   const draftStorageKey = `student_toolkit_draft_${templateSlug}` + (accountId ? "_" + accountId : "");
 
   const [unifiedData, setUnifiedData] = useState<UnifiedCoverPageData>(() =>
-    initialValuesToUnifiedData(initialValues)
+    initialValuesToUnifiedData(initialValues, assignment)
   );
 
   const [logos, setLogos] = useState<LogoWithSignedUrl[]>(availableLogos);
   const [selectedLogoId, setSelectedLogoId] = useState<string | null>(
-    initialLogoId !== undefined ? initialLogoId : null
+    initialLogoId ?? defaultLogoId ?? null
   );
 
   const [marginOptions, setMarginOptions] = useState<MarginOptions>(DEFAULT_MARGIN_OPTIONS);
@@ -102,6 +109,10 @@ export function CreateCoverPageContainer({
           setUnifiedData((prev) => ({
             ...prev,
             ...parsed.unifiedData,
+            courseDetails: {
+              ...prev.courseDetails,
+              ...parsed.unifiedData.courseDetails,
+            },
             studentDetails: {
               ...prev.studentDetails,
               ...parsed.unifiedData.studentDetails,
@@ -116,7 +127,24 @@ export function CreateCoverPageContainer({
           setMarginOptions(parsed.marginOptions);
         }
         if (parsed?.selectedLogoId !== undefined && initialLogoId === undefined) {
-          setSelectedLogoId(parsed.selectedLogoId);
+          const id = parsed.selectedLogoId;
+          if (typeof id === "string" && id.startsWith("local-")) {
+            // Restore only this tab's local file when returning from preview.
+            const active = JSON.parse(sessionStorage.getItem("active_cover_page") || "null");
+            if (active?.draftStorageKey === draftStorageKey && active.logoId === id &&
+                typeof active.logoUrl === "string" && active.logoUrl.startsWith("data:image/")) {
+              setLogos((list) => list.some((logo) => logo.id === id) ? list : [{
+                id, user_id: null, name: "Custom logo", storage_path: "browser-local",
+                is_system: false, created_at: "", signed_url: active.logoUrl,
+              }, ...list]);
+              setSelectedLogoId(id);
+            } else {
+              setSelectedLogoId(null);
+              setDefaultsError("Re-select the custom logo. Images are kept in the current tab only.");
+            }
+          } else {
+            setSelectedLogoId(id);
+          }
         }
       }
     } catch {
@@ -145,7 +173,7 @@ export function CreateCoverPageContainer({
     setTemplateReady(true);
     setUnifiedData(updated);
     if (Object.keys(validationErrors).length > 0) {
-      const next = validateUnifiedCoverPageData(updated);
+      const next = validate(updated);
       setValidationErrors(next.errors);
     }
   };
@@ -153,9 +181,9 @@ export function CreateCoverPageContainer({
   const selectedLogo = logos.find((l) => l.id === selectedLogoId);
   const selectedLogoUrl = selectedLogo?.signed_url || null;
 
-  const flatValues = useMemo(
-    () => unifiedDataToFlatValues(unifiedData),
-    [unifiedData]
+  const flatValues = useMemo<Record<string, string>>(
+    () => assignment ? { ...assignmentValues(unifiedData) } : unifiedDataToFlatValues(unifiedData),
+    [unifiedData, assignment]
   );
 
   const livePreviewHtml = renderTemplateHtml({
@@ -166,7 +194,7 @@ export function CreateCoverPageContainer({
   });
 
   const handleProceedToPreview = () => {
-    const validation = validateUnifiedCoverPageData(unifiedData);
+    const validation = validate(unifiedData);
     if (!validation.valid) {
       setValidationErrors(validation.errors);
       errorBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -221,9 +249,9 @@ export function CreateCoverPageContainer({
       localStorage.removeItem(draftStorageKey);
     }
     setTemplateReady(true);
-    setUnifiedData(initialValuesToUnifiedData(initialValues));
+    setUnifiedData(initialValuesToUnifiedData(initialValues, assignment));
     setValidationErrors({});
-    setSelectedLogoId(null);
+    setSelectedLogoId(defaultLogoId ?? null);
     setMarginOptions(DEFAULT_MARGIN_OPTIONS);
     setAutosaveStatus("Draft reset");
   };
@@ -333,129 +361,136 @@ export function CreateCoverPageContainer({
           onLogosUpdated={(updated) => setLogos(updated)}
         />
 
-        {/* Page Border Controls */}
-        <div className="academic-card p-5 bg-white space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Frame className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-sm font-bold text-slate-900">Page Border</h3>
+        {selectedLogoId === TCEA_SAMPLE.id && (
+          <p className="text-xs text-slate-600">
+            This is a sample TCEA emblem. Choose Add Custom Logo to use the official artwork.
+          </p>
+        )}
+
+        {/* The institutional assignments have fixed, borderless page layouts. */}
+        {!assignment && (
+          <div className="academic-card p-5 bg-white space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Frame className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-sm font-bold text-slate-900">Page Border</h3>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                <input
+                  type="checkbox"
+                  checked={marginOptions.enabled}
+                  onChange={(e) =>
+                    setMarginOptions((prev) => ({ ...prev, enabled: e.target.checked }))
+                  }
+                  className="rounded text-indigo-600 focus:ring-indigo-500/20 w-4 h-4"
+                />
+                <span className={marginOptions.enabled ? "text-slate-900" : "text-slate-400"}>
+                  {marginOptions.enabled ? "Border On" : "No Border"}
+                </span>
+              </label>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
-              <input
-                type="checkbox"
-                checked={marginOptions.enabled}
-                onChange={(e) =>
-                  setMarginOptions((prev) => ({ ...prev, enabled: e.target.checked }))
-                }
-                className="rounded text-indigo-600 focus:ring-indigo-500/20 w-4 h-4"
-              />
-              <span className={marginOptions.enabled ? "text-slate-900" : "text-slate-400"}>
-                {marginOptions.enabled ? "Border On" : "No Border"}
-              </span>
-            </label>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
-            <label>Text margin
-              <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.inset ?? 10}
-                onChange={(e) => setMarginOptions({ ...marginOptions, inset: Number(e.target.value) as 8 | 10 | 15 })}>
-                <option value={8}>18 mm</option>
-                <option value={10}>20 mm</option>
-                <option value={15}>25 mm</option>
-              </select>
-            </label>
-            <label>Typeface
-              <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.font ?? "default"}
-                onChange={(e) => setMarginOptions({ ...marginOptions, font: e.target.value as MarginOptions["font"] })}>
-                <option value="default">Template default</option>
-                <option value="serif">Serif</option>
-                <option value="sans">Sans serif</option>
-              </select>
-            </label>
-          </div>
-
-          {marginOptions.enabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Style
-                </label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
-                  {(["single", "double", "triple"] as MarginStyle[]).map((style) => (
-                    <button
-                      key={style}
-                      type="button"
-                      onClick={() => setMarginOptions((prev) => ({ ...prev, style }))}
-                      className={`py-1.5 px-2 rounded-md capitalize transition-all ${
-                        marginOptions.style === style
-                          ? "bg-white text-slate-900 font-bold shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {style}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Thickness
-                </label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
-                  {(["narrow", "medium", "bold"] as MarginThickness[]).map((thk) => (
-                    <button
-                      key={thk}
-                      type="button"
-                      onClick={() => setMarginOptions((prev) => ({ ...prev, thickness: thk }))}
-                      className={`py-1.5 px-2 rounded-md capitalize transition-all ${
-                        marginOptions.thickness === thk
-                          ? "bg-white text-slate-900 font-bold shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {thk}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Color
-                </label>
-                <div className="flex items-center gap-2 pt-1">
-                  {[
-                    { label: "Slate", hex: "#334155" },
-                    { label: "Indigo", hex: "#4f46e5" },
-                    { label: "Navy", hex: "#1e3a8a" },
-                    { label: "Black", hex: "#111827" },
-                  ].map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      title={c.label}
-                      onClick={() => setMarginOptions((prev) => ({ ...prev, color: c.hex }))}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                        marginOptions.color === c.hex
-                          ? "border-indigo-600 ring-2 ring-indigo-600/30 scale-110"
-                          : "border-transparent hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
+            <div className="grid grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
+              <label>Text margin
+                <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.inset ?? 10}
+                  onChange={(e) => setMarginOptions({ ...marginOptions, inset: Number(e.target.value) as 8 | 10 | 15 })}>
+                  <option value={8}>18 mm</option>
+                  <option value={10}>20 mm</option>
+                  <option value={15}>25 mm</option>
+                </select>
+              </label>
+              <label>Typeface
+                <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.font ?? "default"}
+                  onChange={(e) => setMarginOptions({ ...marginOptions, font: e.target.value as MarginOptions["font"] })}>
+                  <option value="default">Template default</option>
+                  <option value="serif">Serif</option>
+                  <option value="sans">Sans serif</option>
+                </select>
+              </label>
             </div>
-          )}
-        </div>
 
-        {/* Cover Page Form */}
-        <UnifiedCoverPageForm
-          data={unifiedData}
-          onChange={handleUnifiedChange}
-          errors={validationErrors}
-        />
+            {marginOptions.enabled && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Style
+                  </label>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                    {(["single", "double", "triple"] as MarginStyle[]).map((style) => (
+                      <button
+                        key={style}
+                        type="button"
+                        onClick={() => setMarginOptions((prev) => ({ ...prev, style }))}
+                        className={`py-1.5 px-2 rounded-md capitalize transition-all ${
+                          marginOptions.style === style
+                            ? "bg-white text-slate-900 font-bold shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {style}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Thickness
+                  </label>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-center">
+                    {(["narrow", "medium", "bold"] as MarginThickness[]).map((thk) => (
+                      <button
+                        key={thk}
+                        type="button"
+                        onClick={() => setMarginOptions((prev) => ({ ...prev, thickness: thk }))}
+                        className={`py-1.5 px-2 rounded-md capitalize transition-all ${
+                          marginOptions.thickness === thk
+                            ? "bg-white text-slate-900 font-bold shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {thk}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Color
+                  </label>
+                  <div className="flex items-center gap-2 pt-1">
+                    {[
+                      { label: "Slate", hex: "#334155" },
+                      { label: "Indigo", hex: "#4f46e5" },
+                      { label: "Navy", hex: "#1e3a8a" },
+                      { label: "Black", hex: "#111827" },
+                    ].map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.label}
+                        onClick={() => setMarginOptions((prev) => ({ ...prev, color: c.hex }))}
+                        className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                          marginOptions.color === c.hex
+                            ? "border-indigo-600 ring-2 ring-indigo-600/30 scale-110"
+                            : "border-transparent hover:scale-105"
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {assignment ? (
+          <AssignmentForm data={unifiedData} onChange={handleUnifiedChange} errors={validationErrors} />
+        ) : (
+          <UnifiedCoverPageForm data={unifiedData} onChange={handleUnifiedChange} errors={validationErrors} />
+        )}
 
         {autosaveStatus && (
           <div className="flex items-center justify-between text-xs text-slate-500 px-1">

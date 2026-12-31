@@ -36,6 +36,7 @@ async function runUnitChecks() {
       files: [
         path.join(root, "src/lib/rate-limit.ts"),
         path.join(root, "src/lib/templates/custom.ts"),
+        path.join(root, "src/lib/templates/merge.ts"),
         path.join(root, "src/lib/templates/defaults.ts"),
         path.join(root, "src/lib/templates/render-html.ts"),
         path.join(root, "src/lib/templates/slugs.ts"),
@@ -160,7 +161,7 @@ async function runUnitChecks() {
     assert.equal(customSchema.safeParse({ ...saved, ...invalid }).success, false);
   }
   const renderLayout = (layout) => renderTemplateHtml({
-    htmlTemplate: getFallbackTemplateByIdOrSlug(saved.slug).html_template,
+    htmlTemplate: getFallbackTemplateByIdOrSlug("standard-institutional").html_template,
     formData: flat, marginOptions: layout,
   });
   const framed = renderLayout(saved.layout);
@@ -168,6 +169,82 @@ async function runUnitChecks() {
   assert.ok(framed.includes("padding: 25mm"));
   assert.ok(!renderLayout({ ...saved.layout, enabled: false }).includes('class="academic-margin-frame"'));
   pass("Custom templates restrict sync fields and preserve margin and line settings");
+
+  const { assignmentFields, assignmentValues, validateAssignment, withAssignmentValues } = require(
+    path.join(outDir, "lib", "templates", "institutional.js")
+  );
+  const { mergeProfileWithSchema } = require(path.join(outDir, "lib", "templates", "merge.js"));
+  const { TCEA_SAMPLE } = require(path.join(outDir, "lib", "templates", "system-logos.js"));
+  const tcea = getFallbackTemplateByIdOrSlug("tcea");
+  const tu = getFallbackTemplateByIdOrSlug("tripura-university");
+  const values = {
+    courseTitle: "Professional Practice, Law and Ethics", courseCode: "HS 501",
+    facultyName: "Dr. Sen", facultyDesignation: "Assistant Professor",
+    facultyDepartment: "Basic Science and Humanities", studentName: "Sample Student",
+    studentId: "CSE-001", tuRollNo: "012345", tuRegistrationNo: "REG-007",
+    course: "Bachelor of Technology", department: "Computer Science and Engineering",
+    semester: "5", submissionDate: "",
+  };
+  assert.deepEqual(assignmentFields.map((f) => f.name), Object.keys(values));
+  const empty = initialValuesToUnifiedData(mergeProfileWithSchema(tcea.field_schema, null), true);
+  assert.equal(assignmentValues(empty).course, values.course);
+  assert.equal(assignmentValues(empty).semester, "5");
+  assert.equal(assignmentValues(empty).submissionDate, "");
+  const edited = withAssignmentValues(empty, values);
+  assert.equal(validateAssignment(edited).valid, true, "An unrelated assignment title should not block preview");
+  assert.deepEqual(assignmentValues(customSchema.parse({ ...saved, fields: edited }).fields), values);
+  const legacy = assignmentValues(customSchema.parse({ ...saved, fields: unified }).fields);
+  assert.equal(legacy.tuRollNo, "24");
+  assert.equal(legacy.courseTitle, "Distributed Systems");
+  assert.equal(legacy.course, "Bachelor of Technology");
+
+  const fromProfile = mergeProfileWithSchema(tcea.field_schema, {
+    full_name: values.studentName, course_details: values.course, extra_fields: {
+      student_id: values.studentId, roll_no: values.tuRollNo, registration_no: values.tuRegistrationNo,
+      course_title: values.courseTitle, course_code: values.courseCode, department_code: values.department,
+      faculty_name: values.facultyName, faculty_designation: values.facultyDesignation,
+      faculty_department: values.facultyDepartment, semester: values.semester,
+    },
+  });
+  assert.deepEqual(assignmentValues(initialValuesToUnifiedData(fromProfile, true)), values);
+  pass("All 13 assignment fields round-trip through new templates, profile autofill and legacy draft mappings");
+
+  const assignmentHtml = (template, formData) => renderTemplateHtml({
+    htmlTemplate: template.html_template, formData, logoUrl: TCEA_SAMPLE.signed_url, marginOptions: saved.layout,
+  });
+  const html = assignmentHtml(tcea, values);
+  const lines = [
+    "ASSIGNMENT", "TECHNO COLLEGE OF ENGINEERING AGARTALA",
+    "An engineering college, Approved by AICTE, MHRD, GOVT. of INDIA, Affiliated to TRIPURA UNIVERSITY (A Central University)",
+    "Course Title:", values.courseTitle, "Course Code:", values.courseCode, '<img src="data:image/svg+xml',
+    "SUBMITTED TO:", values.facultyName, values.facultyDesignation, "Department of " + values.facultyDepartment,
+    "Techno College of Engineering Agartala", "SUBMITTED BY:", values.studentName,
+    "Student ID:", values.studentId, "T.U. Roll No.:", values.tuRollNo, "T.U. Registration No.:",
+    values.tuRegistrationNo, "Course:", values.course, "Department:", values.department, "Semester:",
+    "5<sup>th</sup>", "Date of Submission:", "__/__/2026",
+  ];
+  let offset = html.indexOf("<body>");
+  for (const line of lines) {
+    const index = html.indexOf(line, offset);
+    assert.ok(index >= offset, "Missing or misplaced TCEA content: " + line);
+    offset = index + line.length;
+  }
+  assert.doesNotMatch(html, /academic-margin-frame|SIGNATURE|EVALUATION/);
+  assert.match(html, /size: A4/);
+  assert.match(html, /Times New Roman/);
+  assert.match(assignmentHtml(tcea, { ...values, facultyName: "<b>test</b>" }), /&lt;b&gt;test/);
+  pass("Borderless TCEA A4 renders every reference line and centred emblem in order, including superscript");
+
+  const university = assignmentHtml(tu, {
+    ...values, semester: "11th", submissionDate: "2026-12-08", facultyDepartment: "Department of Science",
+  });
+  assert.ok(university.includes("<h1>TRIPURA UNIVERSITY</h1>"));
+  assert.ok(university.includes("Department of " + values.department));
+  for (const field of ["SUBMITTED TO:", "SUBMITTED BY:", values.tuRollNo, values.tuRegistrationNo,
+    values.courseTitle, values.courseCode, "11<sup>th</sup>", "08/12/2026"]) assert.ok(university.includes(field));
+  assert.doesNotMatch(university, /TECHNO COLLEGE|Department of Department|academic-margin-frame/);
+  assert.match(university, /double var\(--accent\)/);
+  pass("Tripura University has a separate ruled layout, both T.U. identifiers and a formatted date");
 
   // 4. Profile completion score consistency
   assert.equal(calculateProfileCompletion({}), 0);
