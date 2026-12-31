@@ -26,7 +26,7 @@ async function runUnitChecks() {
         outDir,
         rootDir: path.join(root, "src"),
         module: "commonjs",
-        target: "es2020",
+        target: "es2022",
         esModuleInterop: true,
         skipLibCheck: true,
         moduleResolution: "node",
@@ -35,6 +35,7 @@ async function runUnitChecks() {
       },
       files: [
         path.join(root, "src/lib/rate-limit.ts"),
+        path.join(root, "src/lib/templates/custom.ts"),
         path.join(root, "src/lib/templates/defaults.ts"),
         path.join(root, "src/lib/templates/render-html.ts"),
         path.join(root, "src/lib/templates/slugs.ts"),
@@ -46,7 +47,7 @@ async function runUnitChecks() {
   );
   execFileSync(process.execPath, [tscBin, "-p", tempTsconfig], {
     cwd: root,
-    stdio: "pipe",
+    stdio: "inherit",
   });
 
   // Resolve "@/..." aliases and repo node_modules inside compiled temp JS files
@@ -145,6 +146,29 @@ async function runUnitChecks() {
   }
   pass("All five templates render HTML with logo, faculty department, and safe margin padding");
 
+  const { customSchema } = require(path.join(outDir, "lib", "templates", "custom.js"));
+  const saved = {
+    id: "9c25a1e2-331b-4df7-96a6-2b395621a09f",
+    slug: "tcea", name: "Lab", logo: null, fields: unified,
+    layout: { enabled: true, style: "triple", thickness: "bold", inset: 15, font: "serif" },
+  };
+  assert.ok(customSchema.safeParse(saved).success);
+  for (const invalid of [
+    { user_id: "someone-else" }, { html: "<p>Markup</p>" }, { logo: "data:image/png;base64,AA==" },
+    { name: "x".repeat(61) }, { slug: "unknown" }, { layout: { ...saved.layout, inset: -1 } },
+  ]) {
+    assert.equal(customSchema.safeParse({ ...saved, ...invalid }).success, false);
+  }
+  const renderLayout = (layout) => renderTemplateHtml({
+    htmlTemplate: getFallbackTemplateByIdOrSlug(saved.slug).html_template,
+    formData: flat, marginOptions: layout,
+  });
+  const framed = renderLayout(saved.layout);
+  assert.equal(framed.match(/class="academic-margin-frame"/g)?.length, 3);
+  assert.ok(framed.includes("padding: 25mm"));
+  assert.ok(!renderLayout({ ...saved.layout, enabled: false }).includes('class="academic-margin-frame"'));
+  pass("Custom templates restrict sync fields and preserve margin and line settings");
+
   // 4. Profile completion score consistency
   assert.equal(calculateProfileCompletion({}), 0);
   assert.equal(
@@ -159,6 +183,54 @@ async function runUnitChecks() {
     100
   );
   pass("Profile completion helper computes 0% to 100% consistently");
+}
+
+async function checkToolRoutes(port, homeHtml) {
+  // Use the rendered grid as the catalogue so new routes get smoke coverage automatically.
+  const grid = homeHtml.match(/<section id="tools"[\s\S]*?<\/section>/)?.[0] || "";
+  const entries = Array.from(grid.matchAll(/<a\b[^>]*href="(\/[a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/g),
+    ([, href, card]) => ({
+      href,
+      name: card.match(/<h3\b[^>]*>([^<]+)<\/h3>/)?.[1] || "",
+      description: card.match(/<p\b[^>]*>([^<]+)<\/p>/)?.[1] || "",
+    }));
+  const paths = new Set(entries.map(({ href }) => href));
+  assert.equal(paths.size, entries.length, "Every tool needs its own route");
+  for (const required of [
+    "/create", "/image-compressor", "/image-converter", "/image-to-pdf",
+    "/pdf-merge", "/pdf-split", "/pdf-compress", "/collage-maker", "/qr-code-generator",
+  ]) {
+    assert.ok(paths.has(required), `Missing tool registration for ${required}`);
+  }
+
+  for (const { href, name, description } of entries) {
+    assert.ok(name.trim(), `Home grid omits the name for ${href}`);
+    const response = await fetch(`http://localhost:${port}${href}`, { redirect: "manual" });
+    assert.equal(response.status, 200, `Guest request to ${href} failed or redirected`);
+    const html = await response.text();
+    const head = html.match(/<head>[\s\S]*?<\/head>/)?.[0] || "";
+    const nav = html.match(/<nav[^>]*aria-label="Workspace navigation"[\s\S]*?<\/nav>/)?.[0] || "";
+    const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] || "";
+    assert.ok(nav.includes(`href="${href}"`), `Sidebar omits ${href}`);
+    assert.match(main, /<h1\b[^>]*>[^<]+<\/h1>/, `Missing heading on ${href}`);
+    if (href !== "/create") {
+      assert.ok(main.includes(name), `Wrong tool at ${href}`);
+      assert.match(main, /<input[^>]+type="file"/, `Missing file picker on ${href}`);
+    }
+    const title = name + " - Student Toolkit";
+    assert.ok(description.trim(), `Missing description for ${href}`);
+    assert.ok(head.includes(`<title>${title}</title>`), `Wrong title on ${href}`);
+    for (const [key, value] of [
+      ['name="description"', description],
+      ['property="og:title"', title],
+      ['property="og:description"', description],
+    ]) {
+      const tags = head.match(/<meta\b[^>]*>/g) || [];
+      assert.ok(tags.some((tag) => tag.includes(key) && tag.includes(`content="${value}"`)),
+        `Missing or incorrect ${key} on ${href}`);
+    }
+    pass(`Guest ${href} renders with navigation, title, description and Open Graph metadata`);
+  }
 }
 
 async function runHttpChecks() {
@@ -196,10 +268,15 @@ async function runHttpChecks() {
     assert.equal(home.status, 200);
     assert.equal(home.headers.get("x-frame-options"), "SAMEORIGIN");
     assert.equal(home.headers.get("x-content-type-options"), "nosniff");
-    assert.match(home.headers.get("content-security-policy-report-only"), /frame-ancestors 'self'/);
+    assert.equal(home.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(home.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+    const csp = home.headers.get("content-security-policy-report-only");
+    assert.match(csp, /frame-ancestors 'self'/);
+    assert.match(csp, /connect-src [^;]*https:\/\/\*\.supabase\.co/);
     const homeHtml = await home.text();
     assert.ok(homeHtml.includes("Free tools for students"));
     pass("GET / returns 200 with clean hero");
+    await checkToolRoutes(port, homeHtml);
 
     for (const route of ["/refund-cancellation", "/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
       const res = await fetch(`http://localhost:${port}${route}`);
