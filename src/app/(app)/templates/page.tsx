@@ -1,9 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getAllTemplates } from "@/lib/supabase/queries";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
-import { resolveTemplateSlug } from "@/lib/templates/slugs";
+import { SavedTemplates } from "@/components/templates/saved-templates";
 import { TemplateGallery, type GalleryTemplateItem } from "@/components/templates/template-gallery";
 import { HelpCircle } from "lucide-react";
 
@@ -15,24 +13,11 @@ export const metadata = {
 };
 
 export default async function TemplatesPage() {
-  let dbTemplates: { id: string; name: string }[] = [];
-
-  try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (supabaseUrl) {
-      const supabase = createServerSupabaseClient();
-      dbTemplates = await getAllTemplates(supabase);
-    }
-  } catch (err) {
-    console.error("Failed to query templates from Supabase:", err);
-  }
-
   const galleryItems: GalleryTemplateItem[] = DEFAULT_TEMPLATES.map((def) => {
-    const match = dbTemplates.find((t) => t.id === def.id);
     return {
       id: def.id,
-      slug: resolveTemplateSlug(def.id),
-      name: match?.name || def.name,
+      slug: def.slug,
+      name: def.name,
       category: def.category,
       formatBadge: def.formatBadge,
       description: def.description,
@@ -62,6 +47,7 @@ export default async function TemplatesPage() {
         </Link>
       </div>
 
+      <SavedTemplates />
       <TemplateGallery templates={galleryItems} />
     </div>
   );

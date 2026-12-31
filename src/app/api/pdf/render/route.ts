@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { getFallbackTemplateByIdOrSlug } from "@/lib/templates/defaults";
 import {
   renderTemplateHtml,
-  type MarginOptions,
-  type MarginStyle,
-  type MarginThickness,
 } from "@/lib/templates/render-html";
+import { layoutSchema } from "@/lib/templates/custom";
 import { renderHtmlToPdf } from "@/lib/pdf/render-pdf";
 import { resolveTemplateId } from "@/lib/templates/slugs";
 import { InMemoryRateLimiter, getClientIp } from "@/lib/rate-limit";
@@ -22,9 +20,6 @@ const MAX_FACULTY_HTML_LENGTH = 2500;
 const MAX_TEMPLATE_ID_LENGTH = 100;
 
 const pdfRateLimiter = new InMemoryRateLimiter(10, 60_000);
-
-const VALID_MARGIN_STYLES = new Set<MarginStyle>(["none", "single", "double", "triple"]);
-const VALID_MARGIN_THICKNESS = new Set<MarginThickness>(["narrow", "medium", "bold"]);
 
 type LogoValidationResult =
   | { ok: true; value: string | null }
@@ -49,7 +44,7 @@ function validateLogoUrl(raw: unknown): LogoValidationResult {
   );
   if (dataMatch) {
     const mimeSubtype = dataMatch[1].toLowerCase();
-    const isBase64 = Boolean(dataMatch[2]);
+    const isBase64 = Boolean(dataMatch[2]) || trimmed.slice(0, trimmed.indexOf(",")).endsWith(";base64");
     const payload = dataMatch[3];
 
     if (trimmed.length > 720_000) {
@@ -162,7 +157,7 @@ function validateFormData(
         };
       }
       if (
-        /<script\b|<iframe|<object|<embed|<img|https?:\/\/|javascript:|\bon\w+\s*=/i.test(
+        /<(?!\/?div(?:>| class="(?:faculty-item|val)" style="[-a-z0-9:;.#]+" *>))|https?:\/\/|javascript:|\bon\w+\s*=/i.test(
           val
         )
       ) {
@@ -183,28 +178,6 @@ function validateFormData(
   }
 
   return { ok: true, data: sanitized };
-}
-
-function sanitizeMarginOptions(raw: unknown): MarginOptions | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const obj = raw as Record<string, unknown>;
-  const style = VALID_MARGIN_STYLES.has(obj.style as MarginStyle)
-    ? (obj.style as MarginStyle)
-    : "single";
-  const thickness = VALID_MARGIN_THICKNESS.has(obj.thickness as MarginThickness)
-    ? (obj.thickness as MarginThickness)
-    : "narrow";
-  const color =
-    typeof obj.color === "string" && /^#[0-9a-fA-F]{6}$/.test(obj.color)
-      ? obj.color
-      : "#334155";
-
-  return {
-    enabled: typeof obj.enabled === "boolean" ? obj.enabled : true,
-    style,
-    thickness,
-    color,
-  };
 }
 
 /**
@@ -276,6 +249,10 @@ export async function POST(req: Request) {
     );
   }
 
+  const layout = layoutSchema.optional().safeParse(body.marginOptions);
+  if (!layout.success) {
+    return NextResponse.json({ error: "Invalid layout options." }, { status: 400 });
+  }
   const formCheck = validateFormData(body.formData);
   if (!formCheck.ok) {
     return NextResponse.json({ error: formCheck.error }, { status: 400 });
@@ -299,7 +276,7 @@ export async function POST(req: Request) {
       htmlTemplate: template.html_template,
       formData: formCheck.data,
       logoUrl: logoCheck.value,
-      marginOptions: sanitizeMarginOptions(body.marginOptions),
+      marginOptions: layout.data,
     });
 
     const pdfBuffer = await renderHtmlToPdf({

@@ -5,10 +5,7 @@ interface ClientPdfOptions {
   format?: "A4" | "Letter";
 }
 
-/**
- * Browser-side HTML-to-PDF fallback using html2canvas + jsPDF.
- * Used when the serverless Chromium PDF endpoint is unavailable (e.g. 5xx).
- */
+/** Render the cover locally without sending the draft or logo to a server. */
 export async function renderHtmlToPdfBlobInBrowser({
   html,
   format = "A4",
@@ -25,7 +22,7 @@ export async function renderHtmlToPdfBlobInBrowser({
   iframe.style.height = `${heightPx}px`;
   iframe.style.border = "0";
   iframe.style.background = "#ffffff";
-  iframe.style.visibility = "hidden";
+  iframe.setAttribute("sandbox", "allow-same-origin");
   document.body.appendChild(iframe);
 
   try {
@@ -85,9 +82,13 @@ export async function renderHtmlToPdfBlobInBrowser({
       windowHeight: heightPx,
     });
 
+    if (images.some((img) => !img.naturalWidth)) {
+      throw new Error("The logo could not be loaded. Re-select it or try Direct Print.");
+    }
     const imgData = canvas.toDataURL("image/png");
     const pdf = new jsPDF({
       orientation: "portrait",
+      compress: true,
       unit: "mm",
       format: format === "Letter" ? "letter" : "a4",
     });

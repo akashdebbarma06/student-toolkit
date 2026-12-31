@@ -3,8 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/options";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  getAllTemplates,
-  getTemplateById,
   getUserProfile,
   getUserByEmail,
   getAvailableLogos,
@@ -13,15 +11,13 @@ import {
 } from "@/lib/supabase/queries";
 import { mergeProfileWithSchema } from "@/lib/templates/merge";
 import {
-  DEFAULT_TEMPLATES,
   getFallbackTemplateByIdOrSlug,
   toTemplateRow,
 } from "@/lib/templates/defaults";
 import { BUILTIN_SYSTEM_LOGOS } from "@/lib/templates/system-logos";
-import { resolveTemplateId } from "@/lib/templates/slugs";
+import { tools, toolMetadata } from "@/lib/tools";
 import { CreateCoverPageContainer } from "@/components/cover-page/create-cover-page-container";
 import type {
-  TemplateRow,
   LogoWithSignedUrl,
   TemplateFieldSchema,
   CoverPageRow,
@@ -30,15 +26,13 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Cover Page Maker — Student Toolkit",
-  description: "Create, preview, and download clean academic cover pages.",
-};
+export const metadata = toolMetadata(tools.cover);
 
 interface CreatePageProps {
   searchParams: {
     template?: string;
     reuse?: string;
+    saved?: string;
   };
 }
 
@@ -48,8 +42,6 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
   let userId = session?.user?.id || "";
   let platformUniqueUserId = session?.user?.uniqueUserId;
 
-  let template: TemplateRow | null = null;
-  let allTemplates: TemplateRow[] = [];
   let availableLogos: LogoWithSignedUrl[] = [];
   let profile: UserProfileRow | null = null;
   let reusedCover: CoverPageRow | null = null;
@@ -58,7 +50,7 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    if (supabaseUrl && serviceKey) {
+    if (session?.user?.email && supabaseUrl && serviceKey) {
       const admin = createAdminClient();
 
       // Resolve real user UUID from email when NextAuth session user.id isn't a UUID
@@ -70,24 +62,8 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
         }
       }
 
-      allTemplates = await getAllTemplates(admin);
-
-      if (searchParams.reuse && isValidUuid(userId)) {
+      if (searchParams.reuse && isValidUuid(searchParams.reuse) && isValidUuid(userId)) {
         reusedCover = await getCoverPageById(admin, searchParams.reuse, userId);
-        if (reusedCover && !searchParams.template && reusedCover.template_id) {
-          template = allTemplates.find((t) => t.id === reusedCover?.template_id) || null;
-        }
-      }
-
-      if (!template && searchParams.template) {
-        const canonicalId = resolveTemplateId(searchParams.template);
-        template =
-          allTemplates.find((t) => t.id === canonicalId) ||
-          (await getTemplateById(admin, canonicalId));
-      }
-
-      if (!template && allTemplates.length > 0) {
-        template = allTemplates[0];
       }
 
       if (isValidUuid(userId)) {
@@ -99,21 +75,14 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
         isValidUuid(userId) ? userId : undefined
       );
     }
-  } catch (err) {
-    console.error("CreatePage Supabase lookup fallback:", err);
+  } catch {
+    // Keep the local editor available if profile storage is offline.
   }
 
-  // Always respect ?template= with full local fallback definitions for all 3 templates
-  const resolvedTemplate: TemplateRow =
-    template || toTemplateRow(getFallbackTemplateByIdOrSlug(searchParams.template));
-  if (allTemplates.length === 0) {
-    allTemplates = DEFAULT_TEMPLATES.map(toTemplateRow);
-  }
-
-  // Ensure built-in crests are always available even offline / unseeded
-  if (availableLogos.length === 0) {
-    availableLogos = BUILTIN_SYSTEM_LOGOS;
-  }
+  const resolvedTemplate = toTemplateRow(
+    getFallbackTemplateByIdOrSlug(searchParams.template || reusedCover?.template_id)
+  );
+  availableLogos = [...BUILTIN_SYSTEM_LOGOS, ...availableLogos];
 
   const fieldSchema =
     (resolvedTemplate.field_schema as unknown as TemplateFieldSchema[]) || [];
@@ -162,6 +131,9 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
       </div>
 
       <CreateCoverPageContainer
+        key={[resolvedTemplate.id, searchParams.saved, searchParams.reuse, userId].join(":")}
+        savedId={searchParams.saved}
+        accountId={userId}
         template={resolvedTemplate}
         initialValues={initialValues}
         availableLogos={availableLogos}

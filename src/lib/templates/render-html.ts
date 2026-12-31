@@ -18,6 +18,8 @@ export interface MarginOptions {
   style: MarginStyle;
   thickness: MarginThickness;
   color?: string;
+  inset?: 8 | 10 | 15;
+  font?: "default" | "serif" | "sans";
 }
 
 export const DEFAULT_MARGIN_OPTIONS: MarginOptions = {
@@ -39,65 +41,26 @@ interface RenderTemplateOptions {
  * Padding keeps all text and crests strictly inside the frame in both screen iframe previews and PDF exports.
  */
 function buildMarginFrameCss(options?: MarginOptions): string {
-  if (!options || !options.enabled || options.style === "none") {
-    return "";
-  }
-
-  const color = options.color || "#334155";
-  let borderRule = "";
-
-  if (options.style === "single") {
-    const width =
-      options.thickness === "narrow"
-        ? "1.5px"
-        : options.thickness === "medium"
-        ? "2.5px"
-        : "4px";
-    borderRule = `border: ${width} solid ${color};`;
-  } else if (options.style === "double") {
-    const width =
-      options.thickness === "narrow"
-        ? "4px"
-        : options.thickness === "medium"
-        ? "6px"
-        : "8px";
-    borderRule = `border: ${width} double ${color};`;
-  } else if (options.style === "triple") {
-    if (options.thickness === "narrow") {
-      borderRule = `border: 2.5px solid ${color}; outline: 1px solid ${color}; outline-offset: -5px;`;
-    } else if (options.thickness === "medium") {
-      borderRule = `border: 3.5px solid ${color}; outline: 1.5px solid ${color}; outline-offset: -7px;`;
-    } else {
-      borderRule = `border: 5px solid ${color}; outline: 2.5px solid ${color}; outline-offset: -9px;`;
-    }
-  }
-
-  return `
-    <style id="academic-margin-frame-style">
-      @page {
-        margin: 0 !important;
-      }
-      html, body {
-        box-sizing: border-box !important;
-      }
-      body {
-        padding: 20mm 20mm 18mm 20mm !important;
-        margin: 0 !important;
-      }
-      .academic-margin-frame {
-        position: fixed;
-        top: 10mm;
-        left: 10mm;
-        right: 10mm;
-        bottom: 10mm;
-        pointer-events: none;
-        z-index: 99999;
-        box-sizing: border-box;
-        ${borderRule}
-      }
-    </style>
-    <div class="academic-margin-frame" aria-hidden="true"></div>
-  `;
+  const inset = options?.inset === 15 || options?.inset === 8 ? options.inset : 10;
+  const color = options?.color && /^#[0-9a-f]{6}$/i.test(options.color) ? options.color : "#334155";
+  const weight = options?.thickness === "bold" ? 3 : options?.thickness === "medium" ? 2 : 1;
+  const count = !options?.enabled || options.style === "none" ? 0
+    : options.style === "triple" ? 3 : options.style === "double" ? 2 : 1;
+  const font = options?.font === "sans" ? "Arial, sans-serif"
+    : options?.font === "serif" ? "Georgia, serif" : null;
+  // Explicit rules work in print and canvas (CSS outlines are not rasterised reliably).
+  const lines = Array.from({ length: count }, (_, i) =>
+    `<div class="academic-margin-frame" aria-hidden="true"
+      style="position:absolute;inset:${inset + i * 1.6}mm;border:${weight}px solid ${color};pointer-events:none"></div>`
+  ).join("");
+  return `<style id="academic-margin-frame-style">
+    html, body { margin: 0; box-sizing: border-box; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    body { position: relative; padding: ${inset + 10}mm !important; }
+    .lab-shell { border: none; padding: 0; }
+    ${font ? "body, body * { font-family: " + font + " !important; }" : ""}
+    @media print { body { min-height: 0 !important; height: 100vh; } }
+    .lab-shell .table { table-layout: fixed; }
+  </style>${lines}`;
 }
 
 /**
@@ -178,15 +141,15 @@ export function renderTemplateHtml({
       )}" alt="Institution Logo" class="logo" style="max-height:68px; max-width:150px; object-fit:contain; margin:0 auto 10px; display:block;" />`
     : "";
 
-  output = output.replace(/\{\{logoHtml\}\}/g, logoMarkup);
+  output = output.replace(/\{\{logoHtml\}\}/g, () => logoMarkup);
 
   // 2. Handle facultyHtml injection (supports both {{#facultyHtml}}...{{/facultyHtml}} and {{facultyHtml}})
   if (formData.facultyHtml) {
     output = output.replace(
       /\{\{#facultyHtml\}\}([\s\S]*?)\{\{\/facultyHtml\}\}/g,
-      formData.facultyHtml
+      () => formData.facultyHtml
     );
-    output = output.replace(/\{\{facultyHtml\}\}/g, formData.facultyHtml);
+    output = output.replace(/\{\{facultyHtml\}\}/g, () => formData.facultyHtml);
   } else {
     output = output.replace(/\{\{#facultyHtml\}\}[\s\S]*?\{\{\/facultyHtml\}\}/g, "");
     output = output.replace(/\{\{facultyHtml\}\}/g, "");
@@ -201,7 +164,7 @@ export function renderTemplateHtml({
         if (val && val.trim().length > 0) {
           return innerContent.replace(
             new RegExp(`\\{\\{${key}\\}\\}`, "g"),
-            escapeHtml(val)
+            () => escapeHtml(val)
           );
         }
         return "";

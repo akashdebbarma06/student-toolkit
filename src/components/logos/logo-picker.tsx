@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { useSession } from "next-auth/react";
 import type { LogoWithSignedUrl } from "@/lib/supabase/types";
-import { uploadStudentLogoAction, deleteStudentLogoAction } from "@/actions/logos";
+import { deleteStudentLogoAction } from "@/actions/logos";
 import {
   Building,
   Upload,
@@ -55,9 +54,6 @@ export function LogoPicker({
   onSelectLogo,
   onLogosUpdated,
 }: LogoPickerProps) {
-  const { status } = useSession();
-  const isAuthenticated = status === "authenticated";
-
   const [logos, setLogos] = useState<LogoWithSignedUrl[]>(initialLogos);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -68,6 +64,10 @@ export function LogoPicker({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => () => {
+    if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl);
+  }, [uploadPreviewUrl]);
 
   const prepareFile = (file: File) => {
     if (!ALLOWED_TYPES.has(file.type.toLowerCase())) {
@@ -135,26 +135,7 @@ export function LogoPicker({
     try {
       const displayName = customName.trim() || uploadFile.name.replace(/\.[^/.]+$/, "");
 
-      if (!isAuthenticated) {
-        // Guest mode: keep logo strictly in browser memory (no server upload)
-        await addBrowserLocalLogo(uploadFile, displayName);
-      } else {
-        const formData = new FormData();
-        formData.append("file", uploadFile);
-        formData.append("name", displayName);
-
-        const res = await uploadStudentLogoAction(formData);
-        if (res.success && res.logo) {
-          const updated = [res.logo, ...logos];
-          setLogos(updated);
-          onLogosUpdated?.(updated);
-          onSelectLogo(res.logo.id, res.logo);
-        } else {
-          // Graceful fallback to browser-local preview if cloud storage is unavailable
-          await addBrowserLocalLogo(uploadFile, displayName);
-        }
-      }
-
+      await addBrowserLocalLogo(uploadFile, displayName);
       setIsModalOpen(false);
       setUploadFile(null);
       setUploadPreviewUrl(null);
@@ -372,9 +353,7 @@ export function LogoPicker({
               </div>
 
               <p className="text-xs text-slate-500">
-                {isAuthenticated
-                  ? "Logos are saved privately to your account when cloud storage is connected."
-                  : "In guest mode, your logo stays inside your browser session and is not uploaded to storage."}
+                Your image stays in this browser tab. Saved templates exclude image files.
               </p>
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">

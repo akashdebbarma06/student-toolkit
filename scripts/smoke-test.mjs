@@ -98,12 +98,14 @@ async function runUnitChecks() {
   assert.equal(limiter.check("10.0.0.2", t0 + 500).allowed, true);
   pass("InMemoryRateLimiter allows 10 requests/min per IP and blocks the 11th");
 
-  // 1. All 3 templates switch cleanly
-  assert.equal(DEFAULT_TEMPLATES.length, 3);
+  // 1. All five templates switch cleanly
+  assert.equal(DEFAULT_TEMPLATES.length, 5);
   assert.equal(getFallbackTemplateByIdOrSlug("standard-institutional").id, "11111111-1111-1111-1111-111111111111");
   assert.equal(getFallbackTemplateByIdOrSlug("academic-minimal").id, "22222222-2222-2222-2222-222222222222");
   assert.equal(getFallbackTemplateByIdOrSlug("technical-laboratory").id, "33333333-3333-3333-3333-333333333333");
-  pass("All 3 fallback templates resolve by slug");
+  assert.equal(getFallbackTemplateByIdOrSlug("tcea").name, "TCEA Engineering A4");
+  assert.equal(getFallbackTemplateByIdOrSlug("tripura-university").name, "Tripura University A4");
+  pass("All five fallback templates resolve by slug");
 
   // 2. Separate rollNo, studentId, session, semester, and faculty department
   const unified = initialValuesToUnifiedData({
@@ -129,7 +131,7 @@ async function runUnitChecks() {
   assert.ok(flat.facultyHtml.includes("Dept. of CSE"));
   pass("Field mappings keep studentId/rollNo and semester/session distinct and include faculty department");
 
-  // 3. Render all 3 templates with logo + margin padding
+  // 3. Render all five templates with logo + margin padding
   for (const tpl of DEFAULT_TEMPLATES) {
     const html = renderTemplateHtml({
       htmlTemplate: tpl.html_template,
@@ -141,7 +143,7 @@ async function runUnitChecks() {
     assert.ok(html.includes("<img src="), `${tpl.slug} missing logo img`);
     assert.ok(html.includes("padding: 20mm"), `${tpl.slug} missing inner border padding`);
   }
-  pass("All 3 templates render HTML with logo, faculty department, and safe margin padding");
+  pass("All five templates render HTML with logo, faculty department, and safe margin padding");
 
   // 4. Profile completion score consistency
   assert.equal(calculateProfileCompletion({}), 0);
@@ -192,11 +194,14 @@ async function runHttpChecks() {
     // Public pages & guest routes
     const home = await fetch(`http://localhost:${port}/`);
     assert.equal(home.status, 200);
+    assert.equal(home.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+    assert.match(home.headers.get("content-security-policy-report-only"), /frame-ancestors 'self'/);
     const homeHtml = await home.text();
     assert.ok(homeHtml.includes("Free tools for students"));
     pass("GET / returns 200 with clean hero");
 
-    for (const route of ["/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
+    for (const route of ["/refund-cancellation", "/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
       const res = await fetch(`http://localhost:${port}${route}`);
       assert.equal(res.status, 200, `Expected 200 for ${route}`);
     }
@@ -204,6 +209,8 @@ async function runHttpChecks() {
 
     // Template switching in guest mode
     for (const [slug, expectedName] of [
+      ["tcea", "TCEA Engineering A4"],
+      ["tripura-university", "Tripura University A4"],
       ["standard-institutional", "Standard Institutional A4"],
       ["academic-minimal", "Modern Academic Minimal"],
       ["technical-laboratory", "Technical Laboratory Formal"],
@@ -213,7 +220,7 @@ async function runHttpChecks() {
       const body = await res.text();
       assert.ok(body.includes(expectedName), `Template ${slug} did not render ${expectedName}`);
     }
-    pass("Guest /create switches between all 3 templates cleanly");
+    pass("Guest /create switches between all five templates cleanly");
 
     // Protected routes redirect unauthenticated users
     for (const route of ["/dashboard", "/profile", "/settings"]) {

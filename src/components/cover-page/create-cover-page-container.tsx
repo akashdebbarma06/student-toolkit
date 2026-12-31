@@ -21,6 +21,9 @@ import {
 } from "@/lib/templates/render-html";
 import { resolveTemplateSlug } from "@/lib/templates/slugs";
 import { LogoPicker } from "@/components/logos/logo-picker";
+import { Sheet } from "@/components/templates/sheet";
+import { SavedTemplates } from "@/components/templates/saved-templates";
+import type { CustomTemplate } from "@/lib/templates/custom";
 import { AppLogo } from "@/components/brand/app-logo";
 import { saveAutofillDefaultsAction } from "@/actions/profile";
 import {
@@ -36,6 +39,8 @@ import {
 
 interface CreateCoverPageContainerProps {
   template: TemplateRow;
+  savedId?: string;
+  accountId: string;
   initialValues: Record<string, string>;
   availableLogos: LogoWithSignedUrl[];
   initialLogoId?: string;
@@ -45,6 +50,8 @@ interface CreateCoverPageContainerProps {
 
 export function CreateCoverPageContainer({
   template,
+  savedId,
+  accountId,
   initialValues,
   availableLogos,
   initialLogoId,
@@ -56,7 +63,7 @@ export function CreateCoverPageContainer({
   const isAuthenticated = status === "authenticated";
 
   const templateSlug = resolveTemplateSlug(template.id);
-  const draftStorageKey = `student_toolkit_draft_${templateSlug}`;
+  const draftStorageKey = `student_toolkit_draft_${templateSlug}` + (accountId ? "_" + accountId : "");
 
   const [unifiedData, setUnifiedData] = useState<UnifiedCoverPageData>(() =>
     initialValuesToUnifiedData(initialValues)
@@ -74,13 +81,19 @@ export function CreateCoverPageContainer({
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [autosaveStatus, setAutosaveStatus] = useState<string>("");
 
-  const previewContainerRef = useRef<HTMLDivElement>(null);
   const errorBannerRef = useRef<HTMLDivElement>(null);
-  const [previewScale, setPreviewScale] = useState<number>(0.48);
+  const [templateReady, setTemplateReady] = useState(!savedId);
+  const applyTemplate = React.useCallback((item: CustomTemplate) => {
+    setTemplateReady(true);
+    setUnifiedData(item.fields);
+    setMarginOptions(item.layout);
+    setSelectedLogoId(item.logo);
+    setValidationErrors({});
+  }, []);
 
   // Restore browser draft on mount (unless reusing a saved cover page)
   useEffect(() => {
-    if (reusedTitle || typeof window === "undefined") return;
+    if (savedId || reusedTitle || typeof window === "undefined") return;
     try {
       const saved = localStorage.getItem(draftStorageKey);
       if (saved) {
@@ -109,11 +122,11 @@ export function CreateCoverPageContainer({
     } catch {
       // Ignore corrupt browser draft
     }
-  }, [draftStorageKey, reusedTitle, initialLogoId]);
+  }, [draftStorageKey, reusedTitle, initialLogoId, savedId]);
 
   // Autosave draft to browser localStorage
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!templateReady || typeof window === "undefined") return;
     const timer = setTimeout(() => {
       try {
         localStorage.setItem(
@@ -126,32 +139,10 @@ export function CreateCoverPageContainer({
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [draftStorageKey, unifiedData, marginOptions, selectedLogoId]);
-
-  useEffect(() => {
-    const updateScale = () => {
-      if (previewContainerRef.current) {
-        const containerWidth = previewContainerRef.current.clientWidth;
-        if (containerWidth > 0) {
-          setPreviewScale(containerWidth / 794);
-        }
-      }
-    };
-
-    updateScale();
-    const observer = new ResizeObserver(updateScale);
-    if (previewContainerRef.current) {
-      observer.observe(previewContainerRef.current);
-    }
-    window.addEventListener("resize", updateScale);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", updateScale);
-    };
-  }, []);
+  }, [draftStorageKey, unifiedData, marginOptions, selectedLogoId, templateReady]);
 
   const handleUnifiedChange = (updated: UnifiedCoverPageData) => {
+    setTemplateReady(true);
     setUnifiedData(updated);
     if (Object.keys(validationErrors).length > 0) {
       const next = validateUnifiedCoverPageData(updated);
@@ -185,20 +176,23 @@ export function CreateCoverPageContainer({
     setValidationErrors({});
 
     if (typeof window !== "undefined") {
-      sessionStorage.setItem(
-        "active_cover_page",
-        JSON.stringify({
+      try {
+        localStorage.setItem(draftStorageKey, JSON.stringify({ unifiedData, marginOptions, selectedLogoId }));
+      } catch { /* Tab storage may still work. */ }
+      try {
+        sessionStorage.setItem("active_cover_page", JSON.stringify({
           templateId: template.id,
           templateName: template.name,
-          rawHtmlTemplate: template.html_template,
-          unifiedData,
+          draftStorageKey,
           formData: flatValues,
           logoId: selectedLogoId,
           logoUrl: selectedLogoUrl,
           marginOptions,
-          html: livePreviewHtml,
-        })
-      );
+        }));
+      } catch {
+        setDefaultsError("Could not open the preview. Allow tab storage or choose a smaller logo.");
+        return;
+      }
     }
     router.push(`/preview?template=${templateSlug}`);
   };
@@ -226,8 +220,11 @@ export function CreateCoverPageContainer({
     if (typeof window !== "undefined") {
       localStorage.removeItem(draftStorageKey);
     }
+    setTemplateReady(true);
     setUnifiedData(initialValuesToUnifiedData(initialValues));
     setValidationErrors({});
+    setSelectedLogoId(null);
+    setMarginOptions(DEFAULT_MARGIN_OPTIONS);
     setAutosaveStatus("Draft reset");
   };
 
@@ -289,7 +286,7 @@ export function CreateCoverPageContainer({
             <AppLogo size="sm" />
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500">
-                Active Template {hasProfileAutofill ? "• Profile Autofilled" : ""}
+                Active Template {hasProfileAutofill ? "· Profile Autofilled" : ""}
               </p>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 {template.name}
@@ -323,6 +320,11 @@ export function CreateCoverPageContainer({
           </div>
         </div>
 
+        <SavedTemplates editor={{
+          slug: templateSlug, savedId, layout: marginOptions, fields: unifiedData,
+          logo: selectedLogoId, onApply: applyTemplate,
+        }} />
+
         {/* Logo Picker */}
         <LogoPicker
           availableLogos={logos}
@@ -353,8 +355,27 @@ export function CreateCoverPageContainer({
             </label>
           </div>
 
+          <div className="grid grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
+            <label>Text margin
+              <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.inset ?? 10}
+                onChange={(e) => setMarginOptions({ ...marginOptions, inset: Number(e.target.value) as 8 | 10 | 15 })}>
+                <option value={8}>18 mm</option>
+                <option value={10}>20 mm</option>
+                <option value={15}>25 mm</option>
+              </select>
+            </label>
+            <label>Typeface
+              <select className="mt-1 p-2 border rounded-lg w-full" value={marginOptions.font ?? "default"}
+                onChange={(e) => setMarginOptions({ ...marginOptions, font: e.target.value as MarginOptions["font"] })}>
+                <option value="default">Template default</option>
+                <option value="serif">Serif</option>
+                <option value="sans">Sans serif</option>
+              </select>
+            </label>
+          </div>
+
           {marginOptions.enabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Style
@@ -465,27 +486,7 @@ export function CreateCoverPageContainer({
           </span>
         </div>
 
-        <div
-          ref={previewContainerRef}
-          className="w-full bg-white rounded-xl border border-slate-300 shadow-lg overflow-hidden aspect-[1/1.414] relative"
-        >
-          <div
-            style={{
-              width: "794px",
-              height: "1123px",
-              transform: `scale(${previewScale})`,
-              transformOrigin: "top left",
-            }}
-            className="absolute top-0 left-0 bg-white"
-          >
-            <iframe
-              srcDoc={livePreviewHtml}
-              title="Cover Page Live Preview"
-              className="w-[794px] h-[1123px] border-0 pointer-events-none select-none bg-white"
-              sandbox="allow-same-origin"
-            />
-          </div>
-        </div>
+        <Sheet html={livePreviewHtml} title="Cover Page Live Preview" letter={templateSlug === "academic-minimal"} />
 
         <button
           type="button"

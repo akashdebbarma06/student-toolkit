@@ -21,7 +21,7 @@ export default function AboutPage() {
             <strong>Student Toolkit</strong> is a free collection of simple web tools for students, starting with an academic cover page maker and PDF exporter.
           </p>
           <p>
-            You can create, preview, and download cover pages as a guest without creating an account. If you sign in with Google or GitHub, you can optionally save your student profile to pre-fill future cover pages and keep a copy of your generated PDFs.
+            You can create, preview, and download cover pages as a guest without creating an account. If you sign in with Google or GitHub, you can optionally save your student profile to pre-fill future cover pages and sync reusable templates.
           </p>
           <p>
             This project is open source under the MIT License and uses free-tier infrastructure so students can format coursework without paywalls or ads.
