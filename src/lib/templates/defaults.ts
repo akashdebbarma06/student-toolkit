@@ -546,7 +546,6 @@ const baseTemplates: TemplateDefinition[] = [
 ];
 
 export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
-  ...baseTemplates,
   {
     id: "44444444-4444-4444-8444-444444444444",
     slug: "tcea",
@@ -575,6 +574,7 @@ export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
     field_schema: assignmentFields,
     html_template: tripuraLayout,
   },
+  ...baseTemplates,
 ];
 
 export function getFallbackTemplateByIdOrSlug(idOrSlug?: string | null): TemplateDefinition {
