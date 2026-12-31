@@ -5,9 +5,9 @@ import { SessionProvider } from "@/components/providers/session-provider";
 export const metadata: Metadata = {
   title: "Student Toolkit — Free Tools for Students",
   description:
-    "Simple, free tools for students starting with an academic cover page maker and PDF exporter.",
+    "Free browser tools for academic covers, images, PDFs, collages and QR codes.",
   icons: {
-    icon: "/favicon.ico",
+    icon: "/icon.svg",
   },
 };
 

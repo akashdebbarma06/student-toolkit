@@ -10,7 +10,7 @@ export default function Page() {
     <Policy title="Privacy policy" sections={[
       [
         "Using the tools",
-        "You can work as a guest. Cover fields such as your name, student ID, institution, course, instructor and submission date go into your browser draft. Use a private device. Anyone with access to the same browser profile could read saved drafts. Selected files and new logos stay on your device.",
+        "You can work as a guest. Cover fields such as your name, student ID, institution, course, instructor and submission date go into your browser draft. Use a private device. Anyone with access to the same browser profile could read saved drafts. Image, PDF, collage and QR processing runs in your browser. The tools do not send selected files, QR text or new logos to us. Downloaded results stay on your device until you delete them.",
       ],
       [
         "PDF export",

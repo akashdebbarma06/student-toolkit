@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Student Toolkit — Free Tools for Students",
   description:
-    "Free tools for students. Create, preview, and download clean academic cover pages without signing in.",
+    "Create academic covers, edit images, organise PDFs and generate QR codes in your browser without signing in.",
 };
 
 export default async function HomePage() {
@@ -94,7 +94,7 @@ export default async function HomePage() {
               Free tools for students
             </h1>
             <p className="max-w-xl mx-auto text-base sm:text-lg text-slate-600 leading-relaxed">
-              Create clean, print-ready assignment cover pages in seconds. Use it as a guest right away, or sign in to save your profile for next time.
+              Make a cover page, prepare images, organise PDFs or create a QR code. Start without an account.
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link
@@ -102,13 +102,14 @@ export default async function HomePage() {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
               >
                 <span>Create a Cover Page</span>
+
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <a
-                href="#templates"
+                href="#tools"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
               >
-                <span>Browse Templates</span>
+                <span>Browse all tools</span>
               </a>
             </div>
           </div>
