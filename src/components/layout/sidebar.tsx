@@ -14,7 +14,6 @@ import {
   UserCircle,
   Settings,
   X,
-  LogIn,
   LogOut,
 } from "lucide-react";
 
@@ -165,15 +164,6 @@ export function Sidebar({
                 <p className="text-xs text-slate-500 truncate">No account needed</p>
               </div>
             </div>
-            <Link
-              href="/auth/signin"
-              onClick={onNavigate}
-              title="Sign in"
-              aria-label="Sign in"
-              className="p-1.5 rounded-lg text-indigo-600 hover:bg-white transition-colors shrink-0"
-            >
-              <LogIn className="w-4 h-4" />
-            </Link>
           </div>
         )}
       </div>
