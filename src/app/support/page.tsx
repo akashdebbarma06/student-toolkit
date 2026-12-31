@@ -26,21 +26,21 @@ export default function SupportPage() {
               <Link href="/create" className="text-indigo-600 font-semibold hover:underline">
                 Create Cover Page
               </Link>
-              , fill in your details, preview the sheet, and download your PDF as a guest. Sign in only if you want to save your profile or keep a history of past PDFs.
+              , fill in your details, preview the sheet, and download your PDF as a guest. Sign in only if you want to save your profile or sync reusable templates.
             </p>
           </div>
 
           <div className="academic-card p-5 space-y-1.5">
             <h2 className="font-bold text-slate-900">How do custom logos work?</h2>
             <p className="text-sm text-slate-600">
-              Click <strong>Add Custom Logo</strong> to pick an SVG, PNG, JPG, or WEBP image (up to 3MB). In guest mode, the image stays inside your browser session and is not uploaded to cloud storage. Signed-in users can store custom logos in their private account when cloud storage is enabled.
+              Click <strong>Add Custom Logo</strong> to pick an SVG, PNG, JPG, or WEBP image (up to 3MB). The image stays in this browser tab. Choose it again when reusing a saved template.
             </p>
           </div>
 
           <div className="academic-card p-5 space-y-1.5">
             <h2 className="font-bold text-slate-900">Which paper sizes are supported?</h2>
             <p className="text-sm text-slate-600">
-              <strong>Standard Institutional A4</strong> and <strong>Technical Laboratory Formal</strong> export as ISO A4 (210 × 297 mm). <strong>Modern Academic Minimal</strong> exports as US Letter (8.5 × 11 in).
+              <strong>TCEA</strong>, <strong>Tripura University</strong>, <strong>Standard Institutional A4</strong> and <strong>Technical Laboratory Formal</strong> export as ISO A4 (210 × 297 mm). <strong>Modern Academic Minimal</strong> exports as US Letter (8.5 × 11 in).
             </p>
           </div>
 

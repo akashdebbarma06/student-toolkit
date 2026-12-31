@@ -1,4 +1,5 @@
 import fs from "fs";
+import path from "path";
 import puppeteer, { type Browser } from "puppeteer-core";
 
 interface RenderPdfOptions {
@@ -7,13 +8,16 @@ interface RenderPdfOptions {
   landscape?: boolean;
 }
 
+interface ChromiumLaunchConfig {
+  executablePath: string;
+  args: string[];
+  headless: true | "shell";
+}
+
 /**
  * Discovers a usable Chromium executable on local Windows, macOS, or serverless Linux.
  */
-async function getChromiumExecutablePath(): Promise<{
-  executablePath: string;
-  args: string[];
-}> {
+async function getChromiumLaunchConfig(): Promise<ChromiumLaunchConfig> {
   // 1. Serverless Linux environment (Vercel, AWS Lambda, Docker container)
   if (
     process.env.VERCEL ||
@@ -22,32 +26,45 @@ async function getChromiumExecutablePath(): Promise<{
   ) {
     try {
       const chromium = (await import("@sparticuz/chromium")).default;
-      const executablePath = await chromium.executablePath();
+      // Skip WebGL/SwiftShader extraction to reduce memory and cold-start time for HTML->PDF
+      chromium.setGraphicsMode = false;
+
+      const tracedBinDir = path.join(
+        process.cwd(),
+        "node_modules",
+        "@sparticuz",
+        "chromium",
+        "bin"
+      );
+      const executablePath = await chromium.executablePath(
+        fs.existsSync(tracedBinDir) ? tracedBinDir : undefined
+      );
+
       return {
         executablePath,
-        args: [
-          ...chromium.args,
-          "--disable-gpu",
-          "--no-sandbox",
-          "--disable-dev-shm-usage",
-          "--disable-setuid-sandbox",
-          "--no-zygote",
-        ],
+        args: chromium.args,
+        headless: "shell",
       };
     } catch (e) {
-      console.warn("Could not load @sparticuz/chromium, checking system chromium:", e);
+      console.warn(
+        "Could not load @sparticuz/chromium, checking system chromium:",
+        e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+      );
       if (fs.existsSync("/usr/bin/chromium-browser")) {
         return {
           executablePath: "/usr/bin/chromium-browser",
           args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+          headless: true,
         };
       }
       if (fs.existsSync("/usr/bin/google-chrome")) {
         return {
           executablePath: "/usr/bin/google-chrome",
           args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+          headless: true,
         };
       }
+      throw e;
     }
   }
 
@@ -56,6 +73,7 @@ async function getChromiumExecutablePath(): Promise<{
     return {
       executablePath: process.env.CHROME_PATH,
       args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+      headless: true,
     };
   }
 
@@ -81,6 +99,7 @@ async function getChromiumExecutablePath(): Promise<{
             "--disable-dev-shm-usage",
             "--disable-gpu",
           ],
+          headless: true,
         };
       }
     }
@@ -99,6 +118,7 @@ async function getChromiumExecutablePath(): Promise<{
         return {
           executablePath: p,
           args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+          headless: true,
         };
       }
     }
@@ -110,40 +130,37 @@ async function getChromiumExecutablePath(): Promise<{
 }
 
 /**
- * Renders an HTML string into a production-grade, print-ready PDF buffer using Puppeteer.
+ * Renders an HTML string into a print-ready PDF buffer using Puppeteer.
  */
 export async function renderHtmlToPdf({
   html,
   format = "A4",
   landscape = false,
 }: RenderPdfOptions): Promise<Buffer> {
-  const { executablePath, args } = await getChromiumExecutablePath();
+  const { executablePath, args, headless } = await getChromiumLaunchConfig();
 
   let browser: Browser | null = null;
 
   try {
     browser = await puppeteer.launch({
       executablePath,
-      headless: true,
+      headless,
       args,
     });
 
     const page = await browser.newPage();
 
-    // Set viewport matching standard A4 at 96 DPI
     await page.setViewport({
       width: 794,
       height: 1123,
-      deviceScaleFactor: 2, // 2x scale for ultra-crisp vector typography
+      deviceScaleFactor: 2,
     });
 
-    // Load template HTML and wait until all network assets (images, web fonts) are loaded
     await page.setContent(html, {
       waitUntil: ["load", "domcontentloaded"],
       timeout: 30000,
     });
 
-    // Render ISO compliant PDF
     const pdfUint8Array = await page.pdf({
       format,
       landscape,

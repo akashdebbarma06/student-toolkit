@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useRef } from "react";
-import { useSession } from "next-auth/react";
 import type { LogoWithSignedUrl } from "@/lib/supabase/types";
-import { uploadStudentLogoAction, deleteStudentLogoAction } from "@/actions/logos";
+import { deleteStudentLogoAction } from "@/actions/logos";
 import {
   Building,
   Upload,
@@ -50,15 +49,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export function LogoPicker({
-  availableLogos: initialLogos,
+  availableLogos: logos,
   selectedLogoId,
   onSelectLogo,
   onLogosUpdated,
 }: LogoPickerProps) {
-  const { status } = useSession();
-  const isAuthenticated = status === "authenticated";
-
-  const [logos, setLogos] = useState<LogoWithSignedUrl[]>(initialLogos);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null);
@@ -68,6 +63,10 @@ export function LogoPicker({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => () => {
+    if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl);
+  }, [uploadPreviewUrl]);
 
   const prepareFile = (file: File) => {
     if (!ALLOWED_TYPES.has(file.type.toLowerCase())) {
@@ -117,7 +116,6 @@ export function LogoPicker({
       signed_url: dataUrl,
     };
     const updated = [localLogo, ...logos];
-    setLogos(updated);
     onLogosUpdated?.(updated);
     onSelectLogo(localLogo.id, localLogo);
   };
@@ -135,26 +133,7 @@ export function LogoPicker({
     try {
       const displayName = customName.trim() || uploadFile.name.replace(/\.[^/.]+$/, "");
 
-      if (!isAuthenticated) {
-        // Guest mode: keep logo strictly in browser memory (no server upload)
-        await addBrowserLocalLogo(uploadFile, displayName);
-      } else {
-        const formData = new FormData();
-        formData.append("file", uploadFile);
-        formData.append("name", displayName);
-
-        const res = await uploadStudentLogoAction(formData);
-        if (res.success && res.logo) {
-          const updated = [res.logo, ...logos];
-          setLogos(updated);
-          onLogosUpdated?.(updated);
-          onSelectLogo(res.logo.id, res.logo);
-        } else {
-          // Graceful fallback to browser-local preview if cloud storage is unavailable
-          await addBrowserLocalLogo(uploadFile, displayName);
-        }
-      }
-
+      await addBrowserLocalLogo(uploadFile, displayName);
       setIsModalOpen(false);
       setUploadFile(null);
       setUploadPreviewUrl(null);
@@ -172,7 +151,6 @@ export function LogoPicker({
 
     if (logo.id.startsWith("local-")) {
       const filtered = logos.filter((l) => l.id !== logo.id);
-      setLogos(filtered);
       onLogosUpdated?.(filtered);
       if (selectedLogoId === logo.id) onSelectLogo(null, null);
       return;
@@ -183,7 +161,6 @@ export function LogoPicker({
       const res = await deleteStudentLogoAction(logo.id);
       if (res.success) {
         const filtered = logos.filter((l) => l.id !== logo.id);
-        setLogos(filtered);
         onLogosUpdated?.(filtered);
         if (selectedLogoId === logo.id) onSelectLogo(null, null);
       } else {
@@ -205,7 +182,7 @@ export function LogoPicker({
             <span>Institution Logo / Crest</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Optional crest shown at the top of your cover page.
+            Choose a crest for this cover or add your own image.
           </p>
         </div>
 
@@ -372,9 +349,7 @@ export function LogoPicker({
               </div>
 
               <p className="text-xs text-slate-500">
-                {isAuthenticated
-                  ? "Logos are saved privately to your account when cloud storage is connected."
-                  : "In guest mode, your logo stays inside your browser session and is not uploaded to storage."}
+                Your image stays in this browser tab. Saved templates exclude image files.
               </p>
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">

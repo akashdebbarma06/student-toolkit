@@ -1,5 +1,8 @@
 import type { Json, TemplateFieldSchema, TemplateRow } from "@/lib/supabase/types";
 
+import { assignmentFields, TCEA_NAME } from "./institutional";
+import { tceaLayout, tripuraLayout } from "./assignment-layouts";
+
 export type TemplateCategory =
   | "Engineering & Tech"
   | "Humanities & Essays"
@@ -26,7 +29,7 @@ export function toTemplateRow(def: TemplateDefinition): TemplateRow {
   };
 }
 
-export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
+const baseTemplates: TemplateDefinition[] = [
   {
     id: "11111111-1111-1111-1111-111111111111",
     slug: "standard-institutional",
@@ -539,6 +542,38 @@ export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
   </div>
 </body>
 </html>`,
+  },
+];
+
+export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
+  ...baseTemplates,
+  {
+    id: "44444444-4444-4444-8444-444444444444",
+    slug: "tcea",
+    name: "TCEA Engineering A4",
+    category: "Engineering & Tech",
+    formatBadge: "A4",
+    description: "A borderless Techno College of Engineering Agartala assignment with course details, a centred crest and T.U. identifiers.",
+    sampleInstitution: TCEA_NAME,
+    sampleTitle: "Professional Practice, Law and Ethics",
+    created_at: "2026-12-31T00:00:00.000Z",
+    preview_image_url: null,
+    field_schema: assignmentFields,
+    html_template: tceaLayout,
+  },
+  {
+    id: "55555555-5555-4555-8555-555555555555",
+    slug: "tripura-university",
+    name: "Tripura University A4",
+    category: "Humanities & Essays",
+    formatBadge: "A4",
+    description: "A university assignment with a maroon department heading, faculty and student sections and T.U. identifiers.",
+    sampleInstitution: "Tripura University",
+    sampleTitle: "Regional Literature and Society",
+    created_at: "2026-12-31T00:00:00.000Z",
+    preview_image_url: null,
+    field_schema: assignmentFields,
+    html_template: tripuraLayout,
   },
 ];
 

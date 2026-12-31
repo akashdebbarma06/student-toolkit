@@ -111,7 +111,12 @@ export async function saveStudentProfileAction(
         .eq("id", userId);
     }
 
+    // A profile edit should keep cover-only defaults saved from the editor.
+    const { data: current, error: readError } = await adminClient
+      .from("user_profiles").select("extra_fields").eq("user_id", userId).maybeSingle();
+    if (readError) throw readError;
     const extraFields = {
+      ...(current?.extra_fields as Record<string, string> || {}),
       academic_year: values.academicYear,
       student_id: values.studentId || null,
       roll_no: values.rollNo || null,
@@ -184,28 +189,41 @@ export async function saveAutofillDefaultsAction(
 
     const userId = userRow.id;
 
-    const { data: currentProfile } = await adminClient
+    const { data: currentProfile, error: readError } = await adminClient
       .from("user_profiles")
       .select("*")
       .eq("user_id", userId)
       .maybeSingle();
 
+    if (readError) throw readError;
+    const assignment = Object.hasOwn(formData, "courseTitle");
     const existingExtra = (currentProfile?.extra_fields as Record<string, string>) || {};
     const mergedExtra = {
       ...existingExtra,
       student_id: formData.studentId || existingExtra.student_id || "",
-      roll_no: formData.rollNo || existingExtra.roll_no || "",
+      roll_no: formData.tuRollNo ?? (formData.rollNo || existingExtra.roll_no || ""),
       enrollment_no: formData.enrollmentNo || existingExtra.enrollment_no || "",
-      registration_no: formData.registrationNo || existingExtra.registration_no || "",
+      registration_no: formData.tuRegistrationNo ?? (formData.registrationNo || existingExtra.registration_no || ""),
       department_code: formData.department || existingExtra.department_code || "",
       academic_year: formData.session || existingExtra.academic_year || "",
+      ...(assignment ? {
+        course_title: formData.courseTitle,
+        course_code: formData.courseCode,
+        faculty_name: formData.facultyName,
+        faculty_designation: formData.facultyDesignation,
+        faculty_department: formData.facultyDepartment,
+        semester: formData.semester,
+        submission_date: formData.submissionDate,
+      } : {}),
     };
 
     const { error: upsertError } = await adminClient.from("user_profiles").upsert({
       user_id: userId,
-      full_name: formData.fullName || currentProfile?.full_name || null,
+      full_name: formData.studentName || formData.fullName || currentProfile?.full_name || null,
       institution_name: formData.institutionName || currentProfile?.institution_name || null,
-      course_details: formData.courseName || formData.subject || currentProfile?.course_details || null,
+      course_details: assignment
+        ? formData.course || currentProfile?.course_details || null
+        : formData.courseName || formData.subject || currentProfile?.course_details || null,
       extra_fields: mergedExtra,
       updated_at: new Date().toISOString(),
     });

@@ -52,7 +52,7 @@ export function SignInCard() {
             Student Toolkit
           </h1>
           <p className="mt-2 text-sm text-slate-600 max-w-xs">
-            Sign in to save your profile and cover page history, or continue as a guest for free.
+            Sign in to save your profile and custom templates, or continue as a guest for free.
           </p>
         </div>
 

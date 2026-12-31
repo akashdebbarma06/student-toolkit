@@ -2,13 +2,13 @@
 
 import React from "react";
 import Link from "next/link";
+import { tools } from "@/lib/tools";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { AppLogo } from "@/components/brand/app-logo";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import {
   LayoutGrid,
-  FilePlus,
   BookOpen,
   Eye,
   UserCircle,
@@ -49,12 +49,7 @@ export function Sidebar({
     {
       label: "Tools",
       items: [
-        {
-          name: "Cover Page Maker",
-          href: "/create",
-          icon: FilePlus,
-          active: pathname.startsWith("/create"),
-        },
+        ...Object.values(tools).map((tool) => ({ ...tool, active: pathname === tool.href })),
         {
           name: "Templates",
           href: "/templates",

@@ -49,6 +49,9 @@ export function PublicShell({ children }: PublicShellProps) {
             <Link href="/cookies" className="hover:text-slate-900">
               Cookies
             </Link>
+            <Link href="/refund-cancellation" className="hover:text-slate-900">
+              Refunds &amp; cancellation
+            </Link>
             <Link href="/contact" className="hover:text-slate-900">
               Contact
             </Link>

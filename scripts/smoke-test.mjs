@@ -26,7 +26,7 @@ async function runUnitChecks() {
         outDir,
         rootDir: path.join(root, "src"),
         module: "commonjs",
-        target: "es2020",
+        target: "es2022",
         esModuleInterop: true,
         skipLibCheck: true,
         moduleResolution: "node",
@@ -35,6 +35,8 @@ async function runUnitChecks() {
       },
       files: [
         path.join(root, "src/lib/rate-limit.ts"),
+        path.join(root, "src/lib/templates/custom.ts"),
+        path.join(root, "src/lib/templates/merge.ts"),
         path.join(root, "src/lib/templates/defaults.ts"),
         path.join(root, "src/lib/templates/render-html.ts"),
         path.join(root, "src/lib/templates/slugs.ts"),
@@ -46,7 +48,7 @@ async function runUnitChecks() {
   );
   execFileSync(process.execPath, [tscBin, "-p", tempTsconfig], {
     cwd: root,
-    stdio: "pipe",
+    stdio: "inherit",
   });
 
   // Resolve "@/..." aliases and repo node_modules inside compiled temp JS files
@@ -98,12 +100,14 @@ async function runUnitChecks() {
   assert.equal(limiter.check("10.0.0.2", t0 + 500).allowed, true);
   pass("InMemoryRateLimiter allows 10 requests/min per IP and blocks the 11th");
 
-  // 1. All 3 templates switch cleanly
-  assert.equal(DEFAULT_TEMPLATES.length, 3);
+  // 1. All five templates switch cleanly
+  assert.equal(DEFAULT_TEMPLATES.length, 5);
   assert.equal(getFallbackTemplateByIdOrSlug("standard-institutional").id, "11111111-1111-1111-1111-111111111111");
   assert.equal(getFallbackTemplateByIdOrSlug("academic-minimal").id, "22222222-2222-2222-2222-222222222222");
   assert.equal(getFallbackTemplateByIdOrSlug("technical-laboratory").id, "33333333-3333-3333-3333-333333333333");
-  pass("All 3 fallback templates resolve by slug");
+  assert.equal(getFallbackTemplateByIdOrSlug("tcea").name, "TCEA Engineering A4");
+  assert.equal(getFallbackTemplateByIdOrSlug("tripura-university").name, "Tripura University A4");
+  pass("All five fallback templates resolve by slug");
 
   // 2. Separate rollNo, studentId, session, semester, and faculty department
   const unified = initialValuesToUnifiedData({
@@ -129,7 +133,7 @@ async function runUnitChecks() {
   assert.ok(flat.facultyHtml.includes("Dept. of CSE"));
   pass("Field mappings keep studentId/rollNo and semester/session distinct and include faculty department");
 
-  // 3. Render all 3 templates with logo + margin padding
+  // 3. Render all five templates with logo + margin padding
   for (const tpl of DEFAULT_TEMPLATES) {
     const html = renderTemplateHtml({
       htmlTemplate: tpl.html_template,
@@ -141,7 +145,106 @@ async function runUnitChecks() {
     assert.ok(html.includes("<img src="), `${tpl.slug} missing logo img`);
     assert.ok(html.includes("padding: 20mm"), `${tpl.slug} missing inner border padding`);
   }
-  pass("All 3 templates render HTML with logo, faculty department, and safe margin padding");
+  pass("All five templates render HTML with logo, faculty department, and safe margin padding");
+
+  const { customSchema } = require(path.join(outDir, "lib", "templates", "custom.js"));
+  const saved = {
+    id: "9c25a1e2-331b-4df7-96a6-2b395621a09f",
+    slug: "tcea", name: "Lab", logo: null, fields: unified,
+    layout: { enabled: true, style: "triple", thickness: "bold", inset: 15, font: "serif" },
+  };
+  assert.ok(customSchema.safeParse(saved).success);
+  for (const invalid of [
+    { user_id: "someone-else" }, { html: "<p>Markup</p>" }, { logo: "data:image/png;base64,AA==" },
+    { name: "x".repeat(61) }, { slug: "unknown" }, { layout: { ...saved.layout, inset: -1 } },
+  ]) {
+    assert.equal(customSchema.safeParse({ ...saved, ...invalid }).success, false);
+  }
+  const renderLayout = (layout) => renderTemplateHtml({
+    htmlTemplate: getFallbackTemplateByIdOrSlug("standard-institutional").html_template,
+    formData: flat, marginOptions: layout,
+  });
+  const framed = renderLayout(saved.layout);
+  assert.equal(framed.match(/class="academic-margin-frame"/g)?.length, 3);
+  assert.ok(framed.includes("padding: 25mm"));
+  assert.ok(!renderLayout({ ...saved.layout, enabled: false }).includes('class="academic-margin-frame"'));
+  pass("Custom templates restrict sync fields and preserve margin and line settings");
+
+  const { assignmentFields, assignmentValues, validateAssignment, withAssignmentValues } = require(
+    path.join(outDir, "lib", "templates", "institutional.js")
+  );
+  const { mergeProfileWithSchema } = require(path.join(outDir, "lib", "templates", "merge.js"));
+  const { TCEA_SAMPLE } = require(path.join(outDir, "lib", "templates", "system-logos.js"));
+  const tcea = getFallbackTemplateByIdOrSlug("tcea");
+  const tu = getFallbackTemplateByIdOrSlug("tripura-university");
+  const values = {
+    courseTitle: "Professional Practice, Law and Ethics", courseCode: "HS 501",
+    facultyName: "Dr. Sen", facultyDesignation: "Assistant Professor",
+    facultyDepartment: "Basic Science and Humanities", studentName: "Sample Student",
+    studentId: "CSE-001", tuRollNo: "012345", tuRegistrationNo: "REG-007",
+    course: "Bachelor of Technology", department: "Computer Science and Engineering",
+    semester: "5", submissionDate: "",
+  };
+  assert.deepEqual(assignmentFields.map((f) => f.name), Object.keys(values));
+  const empty = initialValuesToUnifiedData(mergeProfileWithSchema(tcea.field_schema, null), true);
+  assert.equal(assignmentValues(empty).course, values.course);
+  assert.equal(assignmentValues(empty).semester, "5");
+  assert.equal(assignmentValues(empty).submissionDate, "");
+  const edited = withAssignmentValues(empty, values);
+  assert.equal(validateAssignment(edited).valid, true, "An unrelated assignment title should not block preview");
+  assert.deepEqual(assignmentValues(customSchema.parse({ ...saved, fields: edited }).fields), values);
+  const legacy = assignmentValues(customSchema.parse({ ...saved, fields: unified }).fields);
+  assert.equal(legacy.tuRollNo, "24");
+  assert.equal(legacy.courseTitle, "Distributed Systems");
+  assert.equal(legacy.course, "Bachelor of Technology");
+
+  const fromProfile = mergeProfileWithSchema(tcea.field_schema, {
+    full_name: values.studentName, course_details: values.course, extra_fields: {
+      student_id: values.studentId, roll_no: values.tuRollNo, registration_no: values.tuRegistrationNo,
+      course_title: values.courseTitle, course_code: values.courseCode, department_code: values.department,
+      faculty_name: values.facultyName, faculty_designation: values.facultyDesignation,
+      faculty_department: values.facultyDepartment, semester: values.semester,
+    },
+  });
+  assert.deepEqual(assignmentValues(initialValuesToUnifiedData(fromProfile, true)), values);
+  pass("All 13 assignment fields round-trip through new templates, profile autofill and legacy draft mappings");
+
+  const assignmentHtml = (template, formData) => renderTemplateHtml({
+    htmlTemplate: template.html_template, formData, logoUrl: TCEA_SAMPLE.signed_url, marginOptions: saved.layout,
+  });
+  const html = assignmentHtml(tcea, values);
+  const lines = [
+    "ASSIGNMENT", "TECHNO COLLEGE OF ENGINEERING AGARTALA",
+    "An engineering college, Approved by AICTE, MHRD, GOVT. of INDIA, Affiliated to TRIPURA UNIVERSITY (A Central University)",
+    "Course Title:", values.courseTitle, "Course Code:", values.courseCode, '<img src="data:image/svg+xml',
+    "SUBMITTED TO:", values.facultyName, values.facultyDesignation, "Department of " + values.facultyDepartment,
+    "Techno College of Engineering Agartala", "SUBMITTED BY:", values.studentName,
+    "Student ID:", values.studentId, "T.U. Roll No.:", values.tuRollNo, "T.U. Registration No.:",
+    values.tuRegistrationNo, "Course:", values.course, "Department:", values.department, "Semester:",
+    "5<sup>th</sup>", "Date of Submission:", "__/__/2026",
+  ];
+  let offset = html.indexOf("<body>");
+  for (const line of lines) {
+    const index = html.indexOf(line, offset);
+    assert.ok(index >= offset, "Missing or misplaced TCEA content: " + line);
+    offset = index + line.length;
+  }
+  assert.doesNotMatch(html, /academic-margin-frame|SIGNATURE|EVALUATION/);
+  assert.match(html, /size: A4/);
+  assert.match(html, /Times New Roman/);
+  assert.match(assignmentHtml(tcea, { ...values, facultyName: "<b>test</b>" }), /&lt;b&gt;test/);
+  pass("Borderless TCEA A4 renders every reference line and centred emblem in order, including superscript");
+
+  const university = assignmentHtml(tu, {
+    ...values, semester: "11th", submissionDate: "2026-12-08", facultyDepartment: "Department of Science",
+  });
+  assert.ok(university.includes("<h1>TRIPURA UNIVERSITY</h1>"));
+  assert.ok(university.includes("Department of " + values.department));
+  for (const field of ["SUBMITTED TO:", "SUBMITTED BY:", values.tuRollNo, values.tuRegistrationNo,
+    values.courseTitle, values.courseCode, "11<sup>th</sup>", "08/12/2026"]) assert.ok(university.includes(field));
+  assert.doesNotMatch(university, /TECHNO COLLEGE|Department of Department|academic-margin-frame/);
+  assert.match(university, /double var\(--accent\)/);
+  pass("Tripura University has a separate ruled layout, both T.U. identifiers and a formatted date");
 
   // 4. Profile completion score consistency
   assert.equal(calculateProfileCompletion({}), 0);
@@ -157,6 +260,54 @@ async function runUnitChecks() {
     100
   );
   pass("Profile completion helper computes 0% to 100% consistently");
+}
+
+async function checkToolRoutes(port, homeHtml) {
+  // Use the rendered grid as the catalogue so new routes get smoke coverage automatically.
+  const grid = homeHtml.match(/<section id="tools"[\s\S]*?<\/section>/)?.[0] || "";
+  const entries = Array.from(grid.matchAll(/<a\b[^>]*href="(\/[a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/g),
+    ([, href, card]) => ({
+      href,
+      name: card.match(/<h3\b[^>]*>([^<]+)<\/h3>/)?.[1] || "",
+      description: card.match(/<p\b[^>]*>([^<]+)<\/p>/)?.[1] || "",
+    }));
+  const paths = new Set(entries.map(({ href }) => href));
+  assert.equal(paths.size, entries.length, "Every tool needs its own route");
+  for (const required of [
+    "/create", "/image-compressor", "/image-converter", "/image-to-pdf",
+    "/pdf-merge", "/pdf-split", "/pdf-compress", "/collage-maker", "/qr-code-generator",
+  ]) {
+    assert.ok(paths.has(required), `Missing tool registration for ${required}`);
+  }
+
+  for (const { href, name, description } of entries) {
+    assert.ok(name.trim(), `Home grid omits the name for ${href}`);
+    const response = await fetch(`http://localhost:${port}${href}`, { redirect: "manual" });
+    assert.equal(response.status, 200, `Guest request to ${href} failed or redirected`);
+    const html = await response.text();
+    const head = html.match(/<head>[\s\S]*?<\/head>/)?.[0] || "";
+    const nav = html.match(/<nav[^>]*aria-label="Workspace navigation"[\s\S]*?<\/nav>/)?.[0] || "";
+    const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] || "";
+    assert.ok(nav.includes(`href="${href}"`), `Sidebar omits ${href}`);
+    assert.match(main, /<h1\b[^>]*>[^<]+<\/h1>/, `Missing heading on ${href}`);
+    if (href !== "/create") {
+      assert.ok(main.includes(name), `Wrong tool at ${href}`);
+      assert.match(main, /<input[^>]+type="file"/, `Missing file picker on ${href}`);
+    }
+    const title = name + " - Student Toolkit";
+    assert.ok(description.trim(), `Missing description for ${href}`);
+    assert.ok(head.includes(`<title>${title}</title>`), `Wrong title on ${href}`);
+    for (const [key, value] of [
+      ['name="description"', description],
+      ['property="og:title"', title],
+      ['property="og:description"', description],
+    ]) {
+      const tags = head.match(/<meta\b[^>]*>/g) || [];
+      assert.ok(tags.some((tag) => tag.includes(key) && tag.includes(`content="${value}"`)),
+        `Missing or incorrect ${key} on ${href}`);
+    }
+    pass(`Guest ${href} renders with navigation, title, description and Open Graph metadata`);
+  }
 }
 
 async function runHttpChecks() {
@@ -192,11 +343,19 @@ async function runHttpChecks() {
     // Public pages & guest routes
     const home = await fetch(`http://localhost:${port}/`);
     assert.equal(home.status, 200);
+    assert.equal(home.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(home.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(home.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+    const csp = home.headers.get("content-security-policy-report-only");
+    assert.match(csp, /frame-ancestors 'self'/);
+    assert.match(csp, /connect-src [^;]*https:\/\/\*\.supabase\.co/);
     const homeHtml = await home.text();
     assert.ok(homeHtml.includes("Free tools for students"));
     pass("GET / returns 200 with clean hero");
+    await checkToolRoutes(port, homeHtml);
 
-    for (const route of ["/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
+    for (const route of ["/refund-cancellation", "/about", "/contact", "/privacy", "/terms", "/cookies", "/support", "/templates", "/preview"]) {
       const res = await fetch(`http://localhost:${port}${route}`);
       assert.equal(res.status, 200, `Expected 200 for ${route}`);
     }
@@ -204,6 +363,8 @@ async function runHttpChecks() {
 
     // Template switching in guest mode
     for (const [slug, expectedName] of [
+      ["tcea", "TCEA Engineering A4"],
+      ["tripura-university", "Tripura University A4"],
       ["standard-institutional", "Standard Institutional A4"],
       ["academic-minimal", "Modern Academic Minimal"],
       ["technical-laboratory", "Technical Laboratory Formal"],
@@ -213,7 +374,7 @@ async function runHttpChecks() {
       const body = await res.text();
       assert.ok(body.includes(expectedName), `Template ${slug} did not render ${expectedName}`);
     }
-    pass("Guest /create switches between all 3 templates cleanly");
+    pass("Guest /create switches between all five templates cleanly");
 
     // Protected routes redirect unauthenticated users
     for (const route of ["/dashboard", "/profile", "/settings"]) {

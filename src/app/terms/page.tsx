@@ -1,69 +1,29 @@
-import React from "react";
-import Link from "next/link";
-import { PublicShell } from "@/components/layout/public-shell";
+import { Policy } from "@/components/layout/policy";
 
 export const metadata = {
-  title: "Terms & User Agreement — Student Toolkit",
-  description: "Simple terms and user agreement for Student Toolkit.",
+  title: "Terms of use - Student Toolkit",
+  description: "The terms for using the free Student Toolkit website.",
 };
 
-export default function TermsPage() {
+export default function Page() {
   return (
-    <PublicShell>
-      <div className="space-y-6">
-        <div className="space-y-2 border-b border-slate-200 pb-5">
-          <h1 className="text-3xl font-bold text-slate-900">Terms &amp; User Agreement</h1>
-          <p className="text-sm text-slate-500">Last updated: December 20, 2026</p>
-        </div>
-
-        <div className="space-y-6 text-sm sm:text-base text-slate-700 leading-relaxed">
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">1. What Student Toolkit Is For</h2>
-            <p>
-              Student Toolkit provides free formatting tools, such as academic cover page templates and PDF exports, to help students prepare their own coursework.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">2. Your Content &amp; Accuracy</h2>
-            <p>
-              You are responsible for the accuracy of the details you enter (name, student ID, institution, course, and instructor names) and for checking that your school accepts the exported layout before submitting.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">3. Uploaded Logos</h2>
-            <p>
-              Only upload logos or images that you have permission to use. Do not upload harmful, illegal, or copyrighted material you do not have rights to use.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">4. Service Provided As-Is</h2>
-            <p>
-              Student Toolkit is provided free of charge on an &ldquo;as-is&rdquo; basis without uptime or formatting guarantees. Always review your PDF preview before turning in an assignment.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-900">5. Contact</h2>
-            <p>
-              Questions about these terms? Email{" "}
-              <a
-                href="mailto:akashdebbarma.developer@gmail.com"
-                className="text-indigo-600 font-semibold hover:underline"
-              >
-                akashdebbarma.developer@gmail.com
-              </a>{" "}
-              or visit{" "}
-              <Link href="/contact" className="text-indigo-600 font-semibold hover:underline">
-                Contact
-              </Link>
-              .
-            </p>
-          </section>
-        </div>
-      </div>
-    </PublicShell>
+    <Policy title="Terms of use" sections={[
+      [
+        "What you receive",
+        "Student Toolkit provides free online utilities. Results are available through your browser. There is no shipment, subscription or payment. You can use the tools without signing in. An account enables saved profiles and template sync.",
+      ],
+      [
+        "Your coursework",
+        "Keep ownership of your own content. Use names, logos, images and documents only with permission. Do not impersonate anyone, forge approval, misuse personal information, disrupt the site or submit unlawful content. If you are under 18, involve a parent or guardian before sharing personal details.",
+      ],
+      [
+        "Check before submitting",
+        "Institution names identify editable starting layouts. They do not imply endorsement. Check dates, spellings, page size, image quality and your department’s rules before submission. Keep original files and save a copy of your results. Browser storage can be cleared and services can go offline.",
+      ],
+      [
+        "Ending use and resolving problems",
+        "You may stop using the site at any time. Remove saved templates or delete your account in Settings, then clear browser data. Contact us about errors or disputes. These terms preserve your rights under applicable law in India.",
+      ],
+    ]} />
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { TemplateSample } from "./sheet";
 import Link from "next/link";
 import { Search, ArrowRight, RotateCcw } from "lucide-react";
 import type { TemplateCategory } from "@/lib/templates/defaults";
@@ -113,34 +114,7 @@ export function TemplateGallery({ templates }: TemplateGalleryProps) {
               key={tmpl.id}
               className="academic-card overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
             >
-              {/* Visual Preview Card */}
-              <div className="p-5 bg-slate-50 border-b border-slate-200 aspect-[1/1.1] flex flex-col justify-between font-serif text-slate-800 select-none">
-                <div className="flex items-center justify-between font-sans">
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    {tmpl.category}
-                  </span>
-                  <span className="px-2 py-0.5 text-xs font-mono rounded bg-white text-slate-700 border border-slate-200">
-                    {tmpl.formatBadge}
-                  </span>
-                </div>
-
-                <div className="text-center my-auto space-y-2 px-2">
-                  <p className="font-bold text-slate-900 tracking-wide text-xs uppercase">
-                    {tmpl.sampleInstitution}
-                  </p>
-                  <div className="w-10 h-0.5 bg-indigo-600 mx-auto" />
-                  <p className="text-xs text-slate-600 font-sans line-clamp-2">
-                    {tmpl.sampleTitle}
-                  </p>
-                </div>
-
-                <div className="flex justify-between items-center text-xs font-sans text-slate-500 pt-3 border-t border-slate-200">
-                  <span>Student Name</span>
-                  <span>Date</span>
-                </div>
-              </div>
-
-              {/* Card Body */}
+              <TemplateSample id={tmpl.id} />
               <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
                 <div className="space-y-1.5">
                   <h3 className="text-base font-bold text-slate-900">{tmpl.name}</h3>

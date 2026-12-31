@@ -4,17 +4,14 @@
  * e.g. /create?template=standard-institutional instead of /create?template=11111111-1111-...
  */
 
-export const TEMPLATE_SLUGS: Record<string, string> = {
-  "standard-institutional": "11111111-1111-1111-1111-111111111111",
-  "academic-minimal": "22222222-2222-2222-2222-222222222222",
-  "technical-laboratory": "33333333-3333-3333-3333-333333333333",
-};
+import { DEFAULT_TEMPLATES } from "./defaults";
 
-export const TEMPLATE_ID_TO_SLUG: Record<string, string> = {
-  "11111111-1111-1111-1111-111111111111": "standard-institutional",
-  "22222222-2222-2222-2222-222222222222": "academic-minimal",
-  "33333333-3333-3333-3333-333333333333": "technical-laboratory",
-};
+export const TEMPLATE_SLUGS: Record<string, string> = Object.fromEntries(
+  DEFAULT_TEMPLATES.map(({ slug, id }) => [slug, id])
+);
+export const TEMPLATE_ID_TO_SLUG: Record<string, string> = Object.fromEntries(
+  DEFAULT_TEMPLATES.map(({ slug, id }) => [id, slug])
+);
 
 /**
  * Resolves any template identifier (slug or UUID) to its canonical UUID.

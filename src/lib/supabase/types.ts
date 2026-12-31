@@ -11,6 +11,12 @@ export type AuthProvider = "google" | "github";
 export type Database = {
   public: {
     Tables: {
+      custom_templates: {
+        Row: { user_id: string; id: string; payload: Json; updated_at: string };
+        Insert: { user_id: string; id: string; payload: Json; updated_at?: string };
+        Update: { payload?: Json; updated_at?: string };
+        Relationships: [];
+      };
       users: {
         Row: {
           id: string;
