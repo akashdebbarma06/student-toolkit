@@ -32,18 +32,28 @@ const pageStyle = `
   @media print { body { width: 100%; height: 100vh; } }
 `;
 
-const subject = `<section class="subject">
+function subject(showSession = false) {
+  return `<section class="subject">
   <p><strong>Course Title:</strong> {{courseTitle}}</p>
   <p><strong>Course Code:</strong> {{courseCode}}</p>
+  ${showSession ? "{{#session}}<p><strong>Session:</strong> {{session}}</p>{{/session}}" : ""}
 </section>`;
+}
 
-function submissions(institution: string) {
+const secondFaculty = `{{#secondFacultyName}}
+  <p class="person second">{{secondFacultyName}}</p>
+  <p>{{secondFacultyDesignation}}{{secondDesignationComma}}</p>
+  <p>{{secondFacultyDepartmentLine}}{{secondDepartmentComma}}</p>
+  <p>${TCEA_NAME}</p>
+{{/secondFacultyName}}`;
+
+function submissions(institution: string, extraFaculty = "") {
   return `<section class="faculty">
   <h2>SUBMITTED TO:</h2>
   <p class="person">{{facultyName}}</p>
   <p>{{facultyDesignation}}{{designationComma}}</p>
   <p>{{facultyDepartmentLine}}{{departmentComma}}</p>
-  <p>${institution}</p>
+  <p>${institution}</p>${extraFaculty}
 </section>
 <section class="student">
   <h2>SUBMITTED BY:</h2>
@@ -66,19 +76,20 @@ export const tceaLayout = `<!doctype html>
 <style>
   ${pageStyle}
   body { --accent: #e00000; }
+  .second { margin-top: 3mm; }
   h1 { margin: 6mm 0 2mm; }
   .affiliation { text-decoration: underline; font-size: 9pt; line-height: 1.25; }
 </style>
 </head>
 <body>
   <header>
-    <p class="assignment">ASSIGNMENT</p>
+    <p class="assignment">{{heading}}</p>
     <h1>TECHNO COLLEGE OF ENGINEERING AGARTALA</h1>
     <p class="affiliation">${TCEA_AFFILIATION}</p>
   </header>
-  ${subject}
+  ${subject(true)}
   {{logoHtml}}
-  ${submissions(TCEA_NAME)}
+  ${submissions(TCEA_NAME, secondFaculty)}
 </body>
 </html>`;
 
@@ -107,7 +118,7 @@ export const tripuraLayout = `<!doctype html>
   </header>
   <main>
     <p class="assignment">ASSIGNMENT</p>
-    ${subject}
+    ${subject()}
   </main>
   ${submissions("Tripura University")}
 </body>

@@ -34,6 +34,9 @@ export const customSchema = z.object({
       assignmentTitle: optional, assignmentSubtitle: optional, paperName: optional,
       essayTitle: optional, dueDate: optional, experimentNo: optional,
       benchNo: optional, batchGroup: optional,
+      customSubject: z.literal("yes").optional(),
+      customFaculty: z.literal("yes").optional(),
+      customSecondFaculty: z.literal("yes").optional(),
     }).strict(),
   }).strict(),
 }).strict().refine((data) => new TextEncoder().encode(JSON.stringify(data)).length <= 32000);

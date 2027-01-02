@@ -37,6 +37,7 @@ async function runUnitChecks() {
         path.join(root, "src/lib/rate-limit.ts"),
         path.join(root, "src/lib/templates/custom.ts"),
         path.join(root, "src/lib/templates/merge.ts"),
+        path.join(root, "src/lib/templates/tcea.ts"),
         path.join(root, "src/lib/templates/defaults.ts"),
         path.join(root, "src/lib/templates/render-html.ts"),
         path.join(root, "src/lib/templates/slugs.ts"),
@@ -212,6 +213,70 @@ async function runUnitChecks() {
   const assignmentHtml = (template, formData) => renderTemplateHtml({
     htmlTemplate: template.html_template, formData, logoUrl: TCEA_SAMPLE.signed_url, marginOptions: saved.layout,
   });
+  const { branches, courses, faculty, levels } = require(path.join(outDir, "lib", "templates", "tcea-data.js"));
+  const { initialTceaData, normalizeTcea, semesters, subjectsFor, teachersFor, tceaValues, validateTcea } =
+    require(path.join(outDir, "lib", "templates", "tcea.js"));
+
+  assert.equal(Object.keys(faculty).length, 6);
+  assert.equal(Object.values(faculty).flat().length, 76);
+  assert.equal(courses.flatMap((group) => group.subjects).length, 384);
+  assert.deepEqual(semesters("B.Tech"), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+  assert.deepEqual(semesters("Diploma"), ["1", "2", "3", "4", "5", "6"]);
+  for (const level of levels) {
+    for (const branch of branches) {
+      for (const semester of semesters(level)) {
+        const list = subjectsFor(level, branch, semester);
+        const gap = level === "Diploma" && ["CSE", "ECE"].includes(branch) && Number(semester) > 2;
+        assert.equal(list.length === 0, gap, [level, branch, semester].join(" "));
+        if (["1", "2"].includes(semester)) assert.deepEqual(list, subjectsFor(level, "Civil", semester));
+      }
+    }
+  }
+  assert.deepEqual(subjectsFor("Diploma", "Mechanical", "7"), []);
+  pass("TCEA workbook counts, semester limits, common groups and manual-only Diploma gaps");
+
+  const cse = subjectsFor("B.Tech", "CSE", "5");
+  assert.equal(cse.find((s) => s.title === "Computer Networks")?.code, "PC CS 502");
+  assert.deepEqual(cse.filter((s) => s.verify), [
+    { title: "Database Management Systems", code: "PCC-CS501", verify: true },
+  ]);
+  const dept = "Computer Science & Engineering";
+  assert.equal(teachersFor(dept).find((t) => t.name === "Dr. Tutan Nama")?.designation, "Associate Professor & HOD");
+  assert.ok(!teachersFor("Civil Engineering").some((t) => t.name === "Dr. Tutan Nama"));
+  pass("TCEA subject codes, flagged DBMS reference and teacher lookup stay scoped to the selection");
+
+  const combo = initialTceaData({
+    studentName: "Guest", studentId: "001", department: "CSE", semester: "5th",
+    courseTitle: "Computer Networks", session: "2026-2027", tceaType: "Assignment-II",
+    facultyDepartment: dept, facultyName: "Dr. Tutan Nama",
+    secondFacultyDepartment: "Basic Science and Humanities", secondFacultyName: "Dr. Arnab Paul",
+  });
+  assert.equal(validateTcea(initialTceaData({})).valid, false);
+  assert.equal(validateTcea(combo).valid, true);
+  const roundTrip = normalizeTcea(customSchema.parse({ ...saved, fields: combo }).fields);
+  const comboValues = tceaValues(roundTrip);
+  assert.equal(comboValues.courseCode, "PC CS 502");
+  assert.equal(comboValues.facultyDesignation, "Associate Professor & HOD");
+  assert.equal(comboValues.session, "2026-27");
+  const comboHtml = assignmentHtml(tcea, comboValues);
+  for (const line of ["ASSIGNMENT-II", "Session:</strong> 2026-27", "Dr. Tutan Nama",
+    "Dr. Arnab Paul", "Associate Professor &amp; HOD"]) assert.ok(comboHtml.includes(line), line);
+  assert.doesNotMatch(comboHtml, /\{\{/);
+  assert.doesNotMatch(assignmentHtml(tu, comboValues), /ASSIGNMENT-II|Session:|Dr. Arnab Paul/);
+  pass("TCEA saved selections restore both teachers, session and heading without changing Tripura University");
+
+  const manual = normalizeTcea({
+    ...combo, courseDetails: { course: "Diploma", courseName: "Computer Networks", courseCode: "PC CS 502" },
+    additionalDetails: { customSubject: "yes", customFaculty: "yes" },
+  });
+  assert.equal(validateTcea(manual).valid, true);
+  assert.equal(tceaValues(manual).courseCode, "PC CS 502");
+  manual.courseDetails.courseCode = "";
+  manual.facultyDetails[1].designation = "";
+  const missing = validateTcea(manual).errors;
+  assert.ok(missing.courseCode && missing.secondFacultyDesignation);
+  pass("TCEA Other values survive draft loading and incomplete selections block preview");
+
   const html = assignmentHtml(tcea, values);
   const lines = [
     "ASSIGNMENT", "TECHNO COLLEGE OF ENGINEERING AGARTALA",

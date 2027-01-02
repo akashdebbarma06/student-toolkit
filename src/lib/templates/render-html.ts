@@ -141,9 +141,12 @@ export function renderTemplateHtml({
     // Leave more space for wrapped names, course titles and identifiers.
     const longFields = ["studentName", "studentId", "tuRollNo", "tuRegistrationNo", "course",
       "courseTitle", "courseCode", "facultyName", "facultyDesignation", "facultyDepartmentLine", "department"];
-    const layout = longFields.some((key) => fields[key]?.length > 45)
-      ? htmlTemplate.replace("<body>", '<body class="compact">') : htmlTemplate;
-    return layout.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    const compact = longFields.some((key) => fields[key]?.length > 45) ||
+      (htmlTemplate.includes('data-assignment="tcea"') && !!fields.secondFacultyName);
+    const layout = compact ? htmlTemplate.replace("<body>", '<body class="compact">') : htmlTemplate;
+    const sections = layout.replace(/\{\{#(session|secondFacultyName)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
+      (_, key: string, content: string) => fields[key]?.trim() ? content : "");
+    return sections.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
       if (key === "logoHtml") {
         return logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="logo" alt="Institution logo">` : "";
       }

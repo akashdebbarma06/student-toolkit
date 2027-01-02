@@ -214,6 +214,12 @@ export async function saveAutofillDefaultsAction(
         faculty_department: formData.facultyDepartment,
         semester: formData.semester,
         submission_date: formData.submissionDate,
+        ...(formData.submissionType ? {
+          tcea_type: formData.submissionType,
+          second_faculty_name: formData.secondFacultyName || "",
+          second_faculty_designation: formData.secondFacultyDesignation || "",
+          second_faculty_department: formData.secondFacultyDepartment || "",
+        } : {}),
       } : {}),
     };
 
