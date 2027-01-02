@@ -88,8 +88,11 @@ export default async function CreatePage({ searchParams }: CreatePageProps) {
 
   const fieldSchema =
     (resolvedTemplate.field_schema as unknown as TemplateFieldSchema[]) || [];
+  const tceaFields: TemplateFieldSchema[] = [
+    "session", "tceaType", "secondFacultyName", "secondFacultyDesignation", "secondFacultyDepartment",
+  ].map((name) => ({ name, label: name, type: "text", required: false }));
   const profileDefaults = mergeProfileWithSchema(
-    fieldSchema,
+    isTcea ? [...fieldSchema, ...tceaFields] : fieldSchema,
     profile,
     platformUniqueUserId
   );

@@ -110,6 +110,11 @@ export function printableAssignment(raw: Record<string, string>): Record<string,
   const date = raw.submissionDate?.trim();
   return {
     ...raw,
+    heading: raw.submissionType?.trim().toUpperCase() || "ASSIGNMENT",
+    secondFacultyDesignation: raw.secondFacultyDesignation?.trim().replace(/,+$/, "") || "",
+    secondFacultyDepartmentLine: departmentLine(raw.secondFacultyDepartment),
+    secondDesignationComma: raw.secondFacultyDesignation?.trim() ? "," : "",
+    secondDepartmentComma: raw.secondFacultyDepartment?.trim() ? "," : "",
     courseTitle: raw.courseTitle ?? raw.courseName ?? raw.subject ?? "",
     courseCode: raw.courseCode ?? raw.subjectCode ?? "",
     facultyDesignation: raw.facultyDesignation?.trim().replace(/,+$/, "") || "",

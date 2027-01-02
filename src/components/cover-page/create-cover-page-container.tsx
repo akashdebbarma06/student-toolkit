@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import type { TemplateRow, LogoWithSignedUrl } from "@/lib/supabase/types";
+import { TceaForm } from "@/components/forms/tcea-form";
+import { initialTceaData, normalizeTcea, tceaValues, validateTcea } from "@/lib/templates/tcea";
 import { AssignmentForm } from "@/components/forms/assignment-form";
 import { assignmentValues, isInstitutional, validateAssignment } from "@/lib/templates/institutional";
 import { TCEA_SAMPLE } from "@/lib/templates/system-logos";
@@ -69,12 +71,12 @@ export function CreateCoverPageContainer({
 
   const templateSlug = resolveTemplateSlug(template.id);
   const assignment = isInstitutional(templateSlug);
-  const validate = assignment ? validateAssignment : validateUnifiedCoverPageData;
+  const tcea = templateSlug === "tcea";
+  const validate = tcea ? validateTcea : assignment ? validateAssignment : validateUnifiedCoverPageData;
   const draftStorageKey = `student_toolkit_draft_${templateSlug}` + (accountId ? "_" + accountId : "");
 
-  const [unifiedData, setUnifiedData] = useState<UnifiedCoverPageData>(() =>
-    initialValuesToUnifiedData(initialValues, assignment)
-  );
+  const initialData = () => tcea ? initialTceaData(initialValues) : initialValuesToUnifiedData(initialValues, assignment);
+  const [unifiedData, setUnifiedData] = useState<UnifiedCoverPageData>(initialData);
 
   const [logos, setLogos] = useState<LogoWithSignedUrl[]>(availableLogos);
   const [selectedLogoId, setSelectedLogoId] = useState<string | null>(
@@ -92,11 +94,11 @@ export function CreateCoverPageContainer({
   const [templateReady, setTemplateReady] = useState(!savedId);
   const applyTemplate = React.useCallback((item: CustomTemplate) => {
     setTemplateReady(true);
-    setUnifiedData(item.fields);
+    setUnifiedData(tcea ? normalizeTcea(item.fields) : item.fields);
     setMarginOptions(item.layout);
     setSelectedLogoId(item.logo);
     setValidationErrors({});
-  }, []);
+  }, [tcea]);
 
   // Restore browser draft on mount (unless reusing a saved cover page)
   useEffect(() => {
@@ -106,22 +108,25 @@ export function CreateCoverPageContainer({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed?.unifiedData) {
-          setUnifiedData((prev) => ({
-            ...prev,
-            ...parsed.unifiedData,
-            courseDetails: {
-              ...prev.courseDetails,
-              ...parsed.unifiedData.courseDetails,
-            },
-            studentDetails: {
-              ...prev.studentDetails,
-              ...parsed.unifiedData.studentDetails,
-              fullName: parsed.unifiedData.studentDetails?.fullName || prev.studentDetails.fullName,
-              institutionName:
-                parsed.unifiedData.studentDetails?.institutionName ||
-                prev.studentDetails.institutionName,
-            },
-          }));
+          setUnifiedData((prev) => {
+            const restored = {
+              ...prev,
+              ...parsed.unifiedData,
+              courseDetails: {
+                ...prev.courseDetails,
+                ...parsed.unifiedData.courseDetails,
+              },
+              studentDetails: {
+                ...prev.studentDetails,
+                ...parsed.unifiedData.studentDetails,
+                fullName: parsed.unifiedData.studentDetails?.fullName || prev.studentDetails.fullName,
+                institutionName:
+                  parsed.unifiedData.studentDetails?.institutionName ||
+                  prev.studentDetails.institutionName,
+              },
+            };
+            return tcea ? normalizeTcea(restored) : restored;
+          });
         }
         if (parsed?.marginOptions) {
           setMarginOptions(parsed.marginOptions);
@@ -150,7 +155,7 @@ export function CreateCoverPageContainer({
     } catch {
       // Ignore corrupt browser draft
     }
-  }, [draftStorageKey, reusedTitle, initialLogoId, savedId]);
+  }, [draftStorageKey, reusedTitle, initialLogoId, savedId, tcea]);
 
   // Autosave draft to browser localStorage
   useEffect(() => {
@@ -182,11 +187,12 @@ export function CreateCoverPageContainer({
   const selectedLogoUrl = selectedLogo?.signed_url || null;
 
   const flatValues = useMemo<Record<string, string>>(
-    () => assignment ? { ...assignmentValues(unifiedData) } : unifiedDataToFlatValues(unifiedData),
-    [unifiedData, assignment]
+    () => tcea ? tceaValues(unifiedData)
+      : assignment ? { ...assignmentValues(unifiedData) } : unifiedDataToFlatValues(unifiedData),
+    [unifiedData, assignment, tcea]
   );
 
-  const livePreviewHtml = renderTemplateHtml({
+  const livePreviewHtml = tcea ? "" : renderTemplateHtml({
     htmlTemplate: template.html_template,
     formData: flatValues,
     logoUrl: selectedLogoUrl,
@@ -249,15 +255,38 @@ export function CreateCoverPageContainer({
       localStorage.removeItem(draftStorageKey);
     }
     setTemplateReady(true);
-    setUnifiedData(initialValuesToUnifiedData(initialValues, assignment));
+    setUnifiedData(initialData());
     setValidationErrors({});
     setSelectedLogoId(defaultLogoId ?? null);
     setMarginOptions(DEFAULT_MARGIN_OPTIONS);
     setAutosaveStatus("Draft reset");
   };
 
+  const templateOptions = (
+    <>
+      <SavedTemplates editor={{
+        slug: templateSlug, savedId, layout: marginOptions, fields: unifiedData,
+        logo: selectedLogoId, onApply: applyTemplate,
+      }} />
+
+      {/* Logo Picker */}
+      <LogoPicker
+        availableLogos={logos}
+        selectedLogoId={selectedLogoId}
+        onSelectLogo={(id) => setSelectedLogoId(id)}
+        onLogosUpdated={(updated) => setLogos(updated)}
+      />
+
+      {selectedLogoId === TCEA_SAMPLE.id && (
+        <p className="text-xs text-slate-600">
+          This is a sample TCEA emblem. Choose Add Custom Logo to use the official artwork.
+        </p>
+      )}
+    </>
+  );
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className={tcea ? "w-full max-w-4xl mx-auto space-y-6" : "grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"}>
       {/* Left Column: Form, Logo, Margins */}
       <div className="lg:col-span-7 space-y-6 min-w-0">
         {reusedTitle && (
@@ -348,24 +377,16 @@ export function CreateCoverPageContainer({
           </div>
         </div>
 
-        <SavedTemplates editor={{
-          slug: templateSlug, savedId, layout: marginOptions, fields: unifiedData,
-          logo: selectedLogoId, onApply: applyTemplate,
-        }} />
+        {tcea && <TceaForm data={unifiedData} onChange={handleUnifiedChange} errors={validationErrors} />}
 
-        {/* Logo Picker */}
-        <LogoPicker
-          availableLogos={logos}
-          selectedLogoId={selectedLogoId}
-          onSelectLogo={(id) => setSelectedLogoId(id)}
-          onLogosUpdated={(updated) => setLogos(updated)}
-        />
-
-        {selectedLogoId === TCEA_SAMPLE.id && (
-          <p className="text-xs text-slate-600">
-            This is a sample TCEA emblem. Choose Add Custom Logo to use the official artwork.
-          </p>
-        )}
+        {tcea ? (
+          <details className="space-y-4">
+            <summary className="cursor-pointer text-sm font-semibold text-indigo-700 py-2">
+              Logo and saved templates
+            </summary>
+            <div className="space-y-6">{templateOptions}</div>
+          </details>
+        ) : templateOptions}
 
         {/* The institutional assignments have fixed, borderless page layouts. */}
         {!assignment && (
@@ -486,7 +507,7 @@ export function CreateCoverPageContainer({
           </div>
         )}
 
-        {assignment ? (
+        {tcea ? null : assignment ? (
           <AssignmentForm data={unifiedData} onChange={handleUnifiedChange} errors={validationErrors} />
         ) : (
           <UnifiedCoverPageForm data={unifiedData} onChange={handleUnifiedChange} errors={validationErrors} />
@@ -509,26 +530,29 @@ export function CreateCoverPageContainer({
         )}
       </div>
 
-      {/* Right Column: Live Preview */}
-      <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-6 min-w-0">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-          <span className="flex items-center gap-1.5 text-indigo-600">
-            <span className="w-2 h-2 rounded-full bg-indigo-600" />
-            Live Sheet Preview
-          </span>
-          <span className="font-mono text-slate-500">
-            {template.id === "22222222-2222-2222-2222-222222222222" ? "US Letter" : "A4"}
-          </span>
-        </div>
+      <div className={tcea ? "" : "lg:col-span-5 space-y-4 lg:sticky lg:top-6 min-w-0"}>
+        {!tcea && (
+          <>
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <span className="flex items-center gap-1.5 text-indigo-600">
+                <span className="w-2 h-2 rounded-full bg-indigo-600" />
+                Live Sheet Preview
+              </span>
+              <span className="font-mono text-slate-500">
+                {template.id === "22222222-2222-2222-2222-222222222222" ? "US Letter" : "A4"}
+              </span>
+            </div>
 
-        <Sheet html={livePreviewHtml} title="Cover Page Live Preview" letter={templateSlug === "academic-minimal"} />
+            <Sheet html={livePreviewHtml} title="Cover Page Live Preview" letter={templateSlug === "academic-minimal"} />
+          </>
+        )}
 
         <button
           type="button"
           onClick={handleProceedToPreview}
           className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
         >
-          <span>Preview &amp; Download PDF</span>
+          <span>Preview &amp; Download{!tcea && " PDF"}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
